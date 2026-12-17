@@ -1,0 +1,202 @@
+
+<div class="books-page">
+
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">LIBRARY MANAGEMENT</p>
+      <h1>Book Catalogue</h1>
+      <p class="description">
+        View and manage the library's book collection.
+      </p>
+    </div>
+
+    <button class="add-button" (click)="addBook()">
+      + Add Book
+    </button>
+  </div>
+
+  <div class="catalogue-toolbar">
+    <input
+      type="text"
+      placeholder="Search by title, author or ISBN..."
+      [(ngModel)]="searchTerm"
+    />
+
+    <select [(ngModel)]="selectedCategory">
+      @for (category of categories; track category) {
+        <option [value]="category">{{ category }}</option>
+      }
+    </select>
+  </div>
+
+  <div class="catalogue-info">
+    <span>
+      Showing {{ filteredBooks.length }} of {{ books.length }} books
+    </span>
+  </div>
+
+  <div class="table-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Book Details</th>
+          <th>ISBN</th>
+          <th>Publisher</th>
+          <th>Category</th>
+          <th>Year</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        @for (book of filteredBooks; track book.bookId) {
+          <tr>
+            <td>
+              <strong>{{ book.title }}</strong>
+              <small>{{ book.authorName }}</small>
+            </td>
+
+            <td>{{ book.isbn }}</td>
+            <td>{{ book.publisher }}</td>
+            <td>
+              <span class="category-label">
+                {{ book.category }}
+              </span>
+            </td>
+            <td>{{ book.publicationYear }}</td>
+
+            <td class="actions">
+              <button
+                class="edit-button"
+                (click)="editBook(book)"
+              >
+                Edit
+              </button>
+
+              <button
+                class="delete-button"
+                (click)="deleteBook(book.bookId)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6" class="empty-message">
+              No books found. Try changing your search or category.
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (showForm) {
+    <div class="form-overlay">
+      <div class="book-form">
+
+        <div class="form-heading">
+          <div>
+            <p class="eyebrow">CATALOGUE MANAGEMENT</p>
+            <h2>
+              {{ editingBookId !== null ? 'Edit Book' : 'Add New Book' }}
+            </h2>
+          </div>
+
+          <button class="close-button" (click)="closeForm()">
+            ×
+          </button>
+        </div>
+
+        <form #bookForm="ngForm" (ngSubmit)="saveBook()">
+
+          <label>Book Title</label>
+          <input
+            type="text"
+            name="title"
+            [(ngModel)]="formBook.title"
+            required
+            placeholder="Enter book title"
+          />
+
+          <label>Author Name</label>
+          <input
+            type="text"
+            name="authorName"
+            [(ngModel)]="formBook.authorName"
+            required
+            placeholder="Enter author name"
+          />
+
+          <label>ISBN</label>
+          <input
+            type="text"
+            name="isbn"
+            [(ngModel)]="formBook.isbn"
+            required
+            placeholder="Enter ISBN"
+          />
+
+          <label>Publisher</label>
+          <input
+            type="text"
+            name="publisher"
+            [(ngModel)]="formBook.publisher"
+            required
+            placeholder="Enter publisher"
+          />
+
+          <div class="form-row">
+            <div>
+              <label>Category</label>
+              <select
+                name="category"
+                [(ngModel)]="formBook.category"
+                required
+              >
+                <option value="Technology">Technology</option>
+                <option value="Fiction">Fiction</option>
+                <option value="Science">Science</option>
+                <option value="History">History</option>
+                <option value="Education">Education</option>
+              </select>
+            </div>
+
+            <div>
+              <label>Publication Year</label>
+              <input
+                type="number"
+                name="publicationYear"
+                [(ngModel)]="formBook.publicationYear"
+                min="1000"
+                [max]="currentYear"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="button"
+              class="cancel-button"
+              (click)="closeForm()"
+            >
+              Cancel
+            </button>
+
+            <button
+              type="submit"
+              class="add-button"
+              [disabled]="bookForm.invalid"
+            >
+              {{ editingBookId !== null ? 'Save Changes' : 'Add Book' }}
+            </button>
+          </div>
+
+        </form>
+      </div>
+    </div>
+  }
+
+</div>
