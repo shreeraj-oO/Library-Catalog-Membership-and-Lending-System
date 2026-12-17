@@ -1,0 +1,50 @@
+{
+  "info": {
+    "name": "Library Catalog, Membership and Lending System",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Starter Postman collection — export updated requests here before final submission."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ],
+  "item": [
+    {
+      "name": "Books - List All",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/books"
+      }
+    },
+    {
+      "name": "Members - List All",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/members"
+      }
+    },
+    {
+      "name": "Book Copies - List All",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/book-copies"
+      }
+    },
+    {
+      "name": "Loans - List All",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/loans"
+      }
+    },
+    {
+      "name": "Reservations - List All",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/reservations"
+      }
+    }
+  ]
+}
