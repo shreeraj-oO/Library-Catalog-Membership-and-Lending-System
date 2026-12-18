@@ -2,272 +2,6 @@
   display: block;
 }
 
-.books-page {
-  position: relative;
-}
-
-.chapter-stage {
-  position: relative;
-  min-height: max(500px, calc(100svh - 82px));
-}
-
-.stage-site-title,
-.stage-feature-title {
-  position: absolute;
-  left: 50%;
-  z-index: 1;
-  margin: 0;
-  color: #fffdf6;
-  font-family: Baskerville, 'Iowan Old Style', 'Palatino Linotype', serif;
-  font-weight: 400;
-  text-align: center;
-  text-shadow: 0 1px 8px #8a897c35;
-  transform: translateX(-50%);
-}
-
-.stage-site-title {
-  top: -0.03em;
-  font-size: clamp(70px, 10.4vw, 132px);
-  line-height: 0.94;
-  letter-spacing: -0.035em;
-}
-
-.stage-feature-title {
-  bottom: 2.8%;
-  max-width: 90vw;
-  font-size: clamp(52px, 8.4vw, 108px);
-  line-height: 0.95;
-  letter-spacing: -0.025em;
-}
-
-.stage-year {
-  position: absolute;
-  top: 22%;
-  z-index: 1;
-  color: #4f8879;
-  font:
-    clamp(25px, 3.1vw, 40px) Baskerville,
-    'Iowan Old Style',
-    'Palatino Linotype',
-    serif;
-}
-
-.stage-year-start {
-  left: 5.4%;
-}
-.stage-year-end {
-  right: 5.4%;
-}
-
-.stage-index {
-  position: absolute;
-  bottom: 5%;
-  left: 5.4%;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #4c7669;
-  font-size: 8px;
-  letter-spacing: 1.5px;
-}
-
-.stage-index i {
-  width: 20px;
-  height: 1px;
-  background: #688476;
-}
-
-.book-archive {
-  position: relative;
-  z-index: 1;
-  width: min(900px, calc(100% - 48px));
-  margin: 0 auto;
-  padding: 35px 0 120px;
-}
-
-.archive-heading {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 18px;
-  padding-bottom: 17px;
-  border-bottom: 1px solid #85877880;
-}
-
-.archive-kicker {
-  margin: 0;
-  color: #668275;
-  font-size: 8px;
-  letter-spacing: 1.4px;
-}
-
-.archive-heading h2,
-.form-heading h2 {
-  margin: 7px 0 0;
-  color: #3d493e;
-  font:
-    400 32px Baskerville,
-    'Iowan Old Style',
-    'Palatino Linotype',
-    serif;
-}
-
-.add-button {
-  min-height: 42px;
-  padding: 0 18px;
-  border: 1px solid #f8f6ef;
-  border-radius: 999px;
-  color: #29362d;
-  background: #fbfaf5;
-  cursor: pointer;
-  font-size: 10px;
-  transition:
-    color 180ms ease,
-    background 180ms ease,
-    transform 180ms ease;
-}
-
-.add-button:hover {
-  color: #fff;
-  background: #4b6657;
-}
-.add-button:active {
-  transform: translateY(1px);
-}
-
-.archive-filters {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) 180px auto;
-  align-items: center;
-  gap: 20px;
-  padding: 16px 0 12px;
-  border-bottom: 1px solid #85877860;
-}
-
-.archive-filters input,
-.archive-filters select {
-  min-width: 0;
-  padding: 8px 0;
-  border: 0;
-  border-bottom: 1px solid #7f82737d;
-  border-radius: 0;
-  outline: 0;
-  color: #39473c;
-  background: transparent;
-  font-size: 11px;
-}
-
-.archive-filters input::placeholder {
-  color: #747b70;
-}
-.archive-filters input:focus,
-.archive-filters select:focus {
-  border-color: #4f8879;
-}
-
-.archive-filters > span {
-  color: #667266;
-  font-size: 9px;
-  white-space: nowrap;
-}
-
-.book-record {
-  padding: 19px 0 17px;
-  border-bottom: 1px solid #85877860;
-}
-
-.record-main {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 70px 112px;
-  align-items: center;
-  gap: 13px;
-}
-
-.record-index {
-  color: #5c8878;
-  font:
-    13px Baskerville,
-    'Iowan Old Style',
-    'Palatino Linotype',
-    serif;
-}
-
-.record-title h3 {
-  margin: 0;
-  color: #39443a;
-  font:
-    400 23px Baskerville,
-    'Iowan Old Style',
-    'Palatino Linotype',
-    serif;
-}
-
-.record-title p {
-  margin: 5px 0 0;
-  color: #687367;
-  font:
-    italic 13px Baskerville,
-    'Iowan Old Style',
-    'Palatino Linotype',
-    serif;
-}
-
-.record-year {
-  color: #4f7768;
-  font:
-    17px Baskerville,
-    'Iowan Old Style',
-    'Palatino Linotype',
-    serif;
-}
-
-.record-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 13px;
-}
-.record-actions button,
-.cancel-button {
-  padding: 4px 0;
-  border: 0;
-  color: #526456;
-  background: transparent;
-  cursor: pointer;
-  font-size: 9px;
-}
-
-.record-actions button:hover,
-.cancel-button:hover {
-  color: #263a2d;
-}
-.record-actions button:active {
-  transform: translateY(1px);
-}
-.record-actions .delete-button {
-  color: #866b5d;
-}
-
-.record-details {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px 22px;
-  margin: 12px 0 0 49px;
-  color: #6e766c;
-  font-size: 9px;
-  letter-spacing: 0.15px;
-}
-
-.empty-message {
-  padding: 25px 0;
-  color: #687367;
-  font:
-    15px Baskerville,
-    'Iowan Old Style',
-    'Palatino Linotype',
-    serif;
-}
-
 .form-overlay {
   position: fixed;
   inset: 0;
@@ -284,8 +18,8 @@
   max-height: calc(100svh - 32px);
   overflow-y: auto;
   padding: 28px 32px;
-  border: 1px solid #d4d0c4;
-  background: #f0ede3;
+  border: 1px solid #b5b9a9;
+  background: #f1eee4;
   box-shadow: 0 18px 60px #26332940;
 }
 
@@ -293,62 +27,54 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 18px;
   padding-bottom: 14px;
-  border-bottom: 1px solid #8a8b7c70;
+  border-bottom: 1px solid #a4ad9e;
 }
 
 .form-heading h2 {
-  font-size: 27px;
+  margin: 0;
+  color: #263b30;
+  font:
+    400 32px Baskerville,
+    'Iowan Old Style',
+    'Palatino Linotype',
+    serif;
 }
 
 .close-button {
-  width: 30px;
-  height: 30px;
-  border: 1px solid #747d70;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #819280;
   border-radius: 50%;
-  color: #435448;
+  color: #344a39;
   background: transparent;
   cursor: pointer;
-  font-size: 18px;
-  transition:
-    transform 180ms ease,
-    background 180ms ease;
-}
-
-.close-button:hover {
-  transform: rotate(90deg);
-  background: #e2dfd4;
+  font-size: 20px;
 }
 
 .book-form label {
   display: block;
   margin: 12px 0 5px;
-  color: #607064;
-  font-size: 9px;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
+  color: #445b4a;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .book-form input,
 .book-form select {
   display: block;
   width: 100%;
+  min-height: 40px;
   margin-top: 5px;
-  padding: 9px 0;
-  border: 0;
-  border-bottom: 1px solid #8a8b7c90;
-  border-radius: 0;
-  outline: 0;
-  color: #354238;
-  background: transparent;
-  font-size: 12px;
-  text-transform: none;
-}
-
-.book-form input:focus,
-.book-form select:focus {
-  border-color: #4f8879;
+  padding: 8px 10px;
+  border: 1px solid #9aa895;
+  border-radius: 4px;
+  color: #26382d;
+  background: #f8f5ec;
+  font-size: 15px;
+  font-weight: 400;
 }
 
 .form-row {
@@ -356,108 +82,48 @@
   grid-template-columns: 1fr 1fr;
   gap: 18px;
 }
-
 .form-actions {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 20px;
+  gap: 18px;
   margin-top: 23px;
   padding-top: 15px;
-  border-top: 1px solid #8a8b7c70;
+  border-top: 1px solid #a4ad9e;
 }
 
+.cancel-button,
 .save-button {
   min-height: 40px;
   padding: 0 16px;
-  border: 1px solid #f8f6ef;
+  border: 1px solid #819280;
   border-radius: 999px;
-  color: #29362d;
-  background: #fbfaf5;
+  color: #344a39;
+  background: transparent;
   cursor: pointer;
-  font-size: 10px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.save-button:hover {
-  color: #fff;
-  background: #4b6657;
+.save-button {
+  border-color: #315d48;
+  color: #fffdf5;
+  background: #315d48;
+}
+.save-button:hover:not(:disabled) {
+  background: #244735;
 }
 .save-button:disabled {
-  opacity: 0.48;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-@media (max-width: 760px) {
-  .chapter-stage {
-    min-height: max(570px, calc(100svh - 78px));
-  }
-  .stage-site-title {
-    top: 8px;
-    font-size: clamp(54px, 13vw, 78px);
-  }
-  .stage-year {
-    top: 23%;
-    font-size: clamp(22px, 6vw, 31px);
-  }
-  .stage-year-start {
-    left: 6%;
-  }
-  .stage-year-end {
-    right: 6%;
-  }
-  .stage-feature-title {
-    bottom: 7%;
-    max-width: 88vw;
-    font-size: clamp(42px, 11vw, 68px);
-  }
-  .stage-index {
-    bottom: 2.5%;
-    left: 6%;
-    font-size: 7px;
-  }
-  .book-archive {
-    width: calc(100% - 40px);
-    padding: 28px 0 110px;
-  }
-  .archive-filters {
-    grid-template-columns: 1fr;
-    gap: 7px;
-  }
-  .archive-filters select {
-    width: 100%;
-  }
-  .record-main {
-    grid-template-columns: 25px minmax(0, 1fr) 50px;
-    gap: 9px;
-  }
-  .record-title h3 {
-    font-size: 20px;
-  }
-  .record-year {
-    text-align: right;
-  }
-  .record-actions {
-    grid-column: 2 / 4;
-    justify-content: flex-start;
-    margin-top: 3px;
-  }
-  .record-details {
-    gap: 7px 14px;
-    margin-left: 34px;
-  }
+@media (max-width: 520px) {
   .book-form {
-    padding: 24px 20px;
+    padding: 22px 18px;
   }
   .form-row {
     grid-template-columns: 1fr;
     gap: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
   }
 }

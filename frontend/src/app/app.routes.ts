@@ -1,6 +1,7 @@
-import { Component, inject } from '@angular/core';
-import { ActivatedRoute, RouterLink, Routes } from '@angular/router';
+import { Component } from '@angular/core';
+import { RouterLink, Routes } from '@angular/router';
 import { Books } from './features/books/books';
+import { Records } from './features/records/records';
 
 @Component({
   standalone: true,
@@ -11,51 +12,36 @@ import { Books } from './features/books/books';
       <span class="stage-year stage-year-start">1958</span>
       <span class="stage-year stage-year-end">2026</span>
       <h1 class="stage-site-title">Library</h1>
-      <div class="stage-index">{{ sectionNumber }} / 06 <i></i> {{ sectionLabel }}</div>
-      @if (isOverview) {
-        <a class="stage-feature-title" routerLink="/books">The Collection</a>
-      } @else {
-        <h2 class="stage-feature-title">{{ title }}</h2>
-      }
+      <div class="stage-index">01 / 06 <i></i> COLLECTION</div>
+      <a class="stage-feature-title" routerLink="/books">The Collection</a>
     </section>
   `,
 })
-class LibraryPage {
-  private route = inject(ActivatedRoute);
-
-  title = this.route.snapshot.data['title'];
-  isOverview = this.route.snapshot.data['overview'] ?? false;
-  sectionLabel = this.route.snapshot.data['label'] ?? 'COLLECTION';
-  sectionNumber = this.route.snapshot.data['number'] ?? '01';
-}
+class LibraryHome {}
 
 export const routes: Routes = [
   { path: '', redirectTo: 'overview', pathMatch: 'full' },
-  {
-    path: 'overview',
-    component: LibraryPage,
-    data: { title: 'The Collection', overview: true },
-  },
+  { path: 'overview', component: LibraryHome },
   { path: 'books', component: Books },
   {
     path: 'copies',
-    component: LibraryPage,
-    data: { title: 'Book Copies', label: 'THE SHELVES', number: '03' },
+    component: Records,
+    data: { kind: 'copies', title: 'Book copies', section: 'Copies' },
   },
   {
     path: 'members',
-    component: LibraryPage,
-    data: { title: 'Members', label: 'MEMBERSHIP', number: '04' },
+    component: Records,
+    data: { kind: 'members', title: 'Members', section: 'Membership' },
   },
   {
     path: 'loans',
-    component: LibraryPage,
-    data: { title: 'Loans', label: 'IN CIRCULATION', number: '05' },
+    component: Records,
+    data: { kind: 'loans', title: 'Loans', section: 'Circulation' },
   },
   {
     path: 'reservations',
-    component: LibraryPage,
-    data: { title: 'Reservations', label: 'ON HOLD', number: '06' },
+    component: Records,
+    data: { kind: 'reservations', title: 'Reservations', section: 'Reservations' },
   },
   { path: '**', redirectTo: 'overview' },
 ];

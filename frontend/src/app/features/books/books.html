@@ -1,60 +1,59 @@
 <div class="books-page">
-  <section class="chapter-stage catalogue-stage">
-    <span class="stage-year stage-year-start">1958</span>
-    <span class="stage-year stage-year-end">2026</span>
-    <h1 class="stage-site-title">Library</h1>
-    <div class="stage-index">02 / 06 <i></i> THE COLLECTION</div>
-    <h2 class="stage-feature-title">Catalogue</h2>
-  </section>
-
-  <section class="book-archive" aria-labelledby="archive-title">
-    <div class="archive-heading">
+  <section class="workspace-page" aria-labelledby="archive-title">
+    <div class="workspace-heading">
       <div>
-        <p class="archive-kicker">THE READING ROOM · 02</p>
-        <h2 id="archive-title">Books</h2>
+        <p class="workspace-kicker">Library / Collection</p>
+        <h1 id="archive-title">Book catalogue</h1>
       </div>
-      <button class="add-button" (click)="addBook()">Add a book <span>+</span></button>
+      <button class="primary-button" (click)="addBook()">Add a book</button>
     </div>
 
-    <div class="archive-filters">
-      <input
-        type="text"
-        placeholder="Find a title, author or ISBN"
-        [(ngModel)]="searchTerm"
-        aria-label="Search books"
-      />
-      <select [(ngModel)]="selectedCategory" aria-label="Filter by category">
-        @for (category of categories; track category) {
-          <option [value]="category">{{ category }}</option>
-        }
-      </select>
-      <span>{{ filteredBooks.length.toString().padStart(2, '0') }} records</span>
+    <div class="workspace-filters">
+      <label
+        >Search<input type="search" placeholder="Title, author or ISBN" [(ngModel)]="searchTerm"
+      /></label>
+      <label
+        >Category<select [(ngModel)]="selectedCategory">
+          @for (category of categories; track category) {
+            <option [value]="category">{{ category }}</option>
+          }
+        </select></label
+      >
     </div>
 
-    <div class="book-records">
+    <p class="list-summary">{{ filteredBooks.length }} records</p>
+    <div class="record-list">
       @for (book of filteredBooks; track book.bookId) {
-        <article class="book-record">
-          <div class="record-main">
-            <span class="record-index">{{
-              (books.indexOf(book) + 1).toString().padStart(2, '0')
-            }}</span>
-            <div class="record-title">
-              <h3>{{ book.title }}</h3>
-              <p>{{ book.authorName }}</p>
-            </div>
-            <span class="record-year">{{ book.publicationYear }}</span>
-            <div class="record-actions">
-              <button class="edit-button" (click)="editBook(book)">Edit</button>
-              <button class="delete-button" (click)="deleteBook(book.bookId)">Remove</button>
-            </div>
+        <article class="record-card">
+          <div class="record-primary">
+            <h2>{{ book.title }}</h2>
+            <p>{{ book.authorName }}</p>
           </div>
-          <div class="record-details">
-            <span>{{ book.isbn }}</span><span>{{ book.publisher }}</span
-            ><span>{{ book.category }}</span>
+          <dl class="record-fields">
+            <div>
+              <dt>ISBN</dt>
+              <dd>{{ book.isbn }}</dd>
+            </div>
+            <div>
+              <dt>Publisher</dt>
+              <dd>{{ book.publisher }}</dd>
+            </div>
+            <div>
+              <dt>Category</dt>
+              <dd>{{ book.category }}</dd>
+            </div>
+            <div>
+              <dt>Year</dt>
+              <dd>{{ book.publicationYear }}</dd>
+            </div>
+          </dl>
+          <div class="record-actions">
+            <button (click)="editBook(book)">Edit</button>
+            <button class="delete-button" (click)="deleteBook(book.bookId)">Remove</button>
           </div>
         </article>
       } @empty {
-        <p class="empty-message">No matching records.</p>
+        <p class="empty-state">No matching records.</p>
       }
     </div>
   </section>
@@ -64,7 +63,7 @@
       <section class="book-form" role="dialog" aria-modal="true" aria-labelledby="book-form-title">
         <div class="form-heading">
           <div>
-            <p class="archive-kicker">THE READING ROOM · CATALOGUE</p>
+            <p class="workspace-kicker">Library / Catalogue</p>
             <h2 id="book-form-title">
               {{ editingBookId !== null ? 'Edit record' : 'Add a book' }}
             </h2>
@@ -94,11 +93,11 @@
             <label
               >Category
               <select name="category" [(ngModel)]="formBook.category" required>
-                <option value="Technology">Technology</option>
-                <option value="Fiction">Fiction</option>
-                <option value="Science">Science</option>
-                <option value="History">History</option>
-                <option value="Education">Education</option>
+                @for (category of categories; track category) {
+                  @if (category !== 'All') {
+                    <option [value]="category">{{ category }}</option>
+                  }
+                }
               </select>
             </label>
             <label

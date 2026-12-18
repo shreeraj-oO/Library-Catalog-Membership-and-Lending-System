@@ -6,7 +6,6 @@
 .archive-app {
   position: relative;
   min-height: 100svh;
-  padding-bottom: 82px;
   display: flex;
   flex-direction: column;
   overflow: visible;
@@ -15,6 +14,64 @@
   background-image:
     radial-gradient(ellipse at 52% 44%, #f4f1e844, transparent 70%),
     repeating-linear-gradient(97deg, #625f5107 0 1px, transparent 1px 4px);
+}
+
+.home-experience {
+  padding-bottom: 82px;
+}
+
+.workspace-header {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 15px clamp(20px, 5vw, 76px);
+  border-bottom: 1px solid #abb3a4;
+  background: #f1eee4;
+}
+
+.workspace-brand {
+  color: #263b30;
+  font:
+    26px Baskerville,
+    'Iowan Old Style',
+    'Palatino Linotype',
+    serif;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.workspace-brand span {
+  margin-left: 6px;
+  color: #526757;
+  font:
+    10px 'Avenir Next',
+    'Helvetica Neue',
+    sans-serif;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.workspace-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 30px);
+}
+.workspace-nav a {
+  padding: 8px 0;
+  border-bottom: 2px solid transparent;
+  color: #415346;
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.workspace-nav a:hover,
+.workspace-nav a.active {
+  color: #245e4c;
+  border-bottom-color: #477b66;
 }
 
 .ring-field {
@@ -87,9 +144,12 @@
 
 .archive-main {
   position: relative;
-  z-index: 1;
   flex: 1;
   min-height: 0;
+}
+
+.home-experience .archive-main {
+  z-index: 1;
 }
 
 .timeline-footer {
@@ -111,7 +171,7 @@
 
 .timeline-year {
   padding-bottom: 1px;
-  color: #4e8273;
+  color: #326a57;
   font:
     17px Baskerville,
     'Iowan Old Style',
@@ -149,9 +209,9 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  color: #667065;
+  color: #405346;
   text-decoration: none;
-  font-size: 9px;
+  font-size: 12px;
   transition: color 180ms ease;
 }
 
@@ -165,7 +225,7 @@
 }
 
 .chapter-timeline a.active {
-  color: #426d5e;
+  color: #245e4c;
 }
 .chapter-timeline a.active .timeline-mark {
   height: 15px;
@@ -176,6 +236,24 @@
 }
 
 @media (max-width: 760px) {
+  .home-experience {
+    padding-bottom: 78px;
+  }
+  .workspace-header {
+    display: block;
+    padding: 12px 18px 5px;
+  }
+  .workspace-brand {
+    display: inline-block;
+    font-size: 23px;
+  }
+  .workspace-nav {
+    gap: 18px;
+    overflow-x: auto;
+  }
+  .workspace-nav a {
+    font-size: 12px;
+  }
   .ring-field {
     top: 50svh;
     width: min(96vw, 700px);
@@ -207,7 +285,7 @@
   }
   .chapter-timeline a {
     flex: 0 0 64px;
-    font-size: 8px;
+    font-size: 11px;
   }
   .timeline-line {
     right: 32px;

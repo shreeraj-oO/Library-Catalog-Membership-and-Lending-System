@@ -1,42 +1,49 @@
-<div class="archive-app">
-  <div class="ring-field" aria-hidden="true">
-    @for (size of ringSizes; track size) {
-      <span [style.--ring-size]="size + '%'" [style.--ring-angle]="size / 4 + 'deg'"></span>
-    }
-  </div>
-
-  <header class="site-header">
-    <a class="admin-pill" routerLink="/members">MEMBERSHIP</a>
-  </header>
+<div class="archive-app" [class.home-experience]="isHome()">
+  @if (isHome()) {
+    <div class="ring-field" aria-hidden="true">
+      @for (size of ringSizes; track size) {
+        <span [style.--ring-size]="size + '%'" [style.--ring-angle]="size / 4 + 'deg'"></span>
+      }
+    </div>
+    <header class="site-header">
+      <a class="admin-pill" routerLink="/members">MEMBERSHIP</a>
+    </header>
+  } @else {
+    <header class="workspace-header">
+      <a class="workspace-brand" routerLink="/overview">Library <span>Reading Room</span></a>
+      <nav class="workspace-nav" aria-label="Library sections">
+        @for (section of sections; track section.path) {
+          <a
+            [routerLink]="section.path"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            ariaCurrentWhenActive="page"
+            >{{ section.label }}</a
+          >
+        }
+      </nav>
+    </header>
+  }
 
   <main class="archive-main"><router-outlet /></main>
 
-  <footer class="timeline-footer">
-    <span class="timeline-year">1958</span>
-    <nav class="chapter-timeline" aria-label="Library sections">
-      <a
-        routerLink="/overview"
-        routerLinkActive="active"
-        [routerLinkActiveOptions]="{ exact: true }"
-        ><span class="timeline-mark"></span><span>Overview</span></a
-      >
-      <a routerLink="/books" routerLinkActive="active"
-        ><span class="timeline-mark"></span><span>Catalogue</span></a
-      >
-      <a routerLink="/copies" routerLinkActive="active"
-        ><span class="timeline-mark"></span><span>Copies</span></a
-      >
-      <a routerLink="/members" routerLinkActive="active"
-        ><span class="timeline-mark"></span><span>Members</span></a
-      >
-      <a routerLink="/loans" routerLinkActive="active"
-        ><span class="timeline-mark"></span><span>Loans</span></a
-      >
-      <a routerLink="/reservations" routerLinkActive="active"
-        ><span class="timeline-mark"></span><span>Reservations</span></a
-      >
-      <i class="timeline-line" aria-hidden="true"></i>
-    </nav>
-    <span class="timeline-year">2026</span>
-  </footer>
+  @if (isHome()) {
+    <footer class="timeline-footer">
+      <span class="timeline-year">1958</span>
+      <nav class="chapter-timeline" aria-label="Library sections">
+        @for (section of sections; track section.path) {
+          <a
+            [routerLink]="section.path"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            ariaCurrentWhenActive="page"
+          >
+            <span class="timeline-mark" aria-hidden="true"></span><span>{{ section.label }}</span>
+          </a>
+        }
+        <i class="timeline-line" aria-hidden="true"></i>
+      </nav>
+      <span class="timeline-year">2026</span>
+    </footer>
+  }
 </div>

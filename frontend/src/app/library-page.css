@@ -14,12 +14,11 @@
   left: 50%;
   z-index: 1;
   margin: 0;
-  color: #fffdf6;
+  color: #293f33;
   font-family: Baskerville, 'Iowan Old Style', 'Palatino Linotype', serif;
   font-weight: 400;
   text-align: center;
   text-decoration: none;
-  text-shadow: 0 1px 8px #8a897c35;
   transform: translateX(-50%);
 }
 
@@ -43,7 +42,7 @@
 }
 
 a.stage-feature-title:hover {
-  color: #507f71;
+  color: #215d49;
   transform: translate(-50%, -2px);
 }
 
@@ -51,7 +50,7 @@ a.stage-feature-title:hover {
   position: absolute;
   top: 22%;
   z-index: 1;
-  color: #4f8879;
+  color: #326a57;
   font:
     clamp(25px, 3.1vw, 40px) Baskerville,
     'Iowan Old Style',
@@ -74,8 +73,8 @@ a.stage-feature-title:hover {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #4c7669;
-  font-size: 8px;
+  color: #385f4d;
+  font-size: 11px;
   letter-spacing: 1.5px;
 }
 
@@ -112,7 +111,7 @@ a.stage-feature-title:hover {
   .stage-index {
     bottom: 2.5%;
     left: 6%;
-    font-size: 7px;
+    font-size: 9px;
   }
 }
 
