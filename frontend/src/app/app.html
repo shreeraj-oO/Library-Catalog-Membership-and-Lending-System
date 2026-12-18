@@ -1,24 +1,47 @@
 <div class="archive-app">
   <header class="masthead">
     <a class="identity" routerLink="/overview" aria-label="The Reading Room home">
-      <span class="identity-mark" aria-hidden="true"><i></i></span>
+      <span class="identity-mark" aria-hidden="true"></span>
       <span class="identity-name">THE READING ROOM<small>LIBRARY · EST. 1958</small></span>
     </a>
-    <div class="masthead-center"><span class="live-dot"></span> A LIVING COLLECTION <b>·</b> OPEN TODAY</div>
-    <div class="masthead-account"><span class="account-initial">A</span><span>ADMINISTRATION</span><span class="account-caret">⌄</span></div>
+    <div class="masthead-center">COLLECTION INDEX&nbsp; / &nbsp;EST. 1958</div>
+    <div class="masthead-account"><span>ADMIN</span><span class="account-caret">⌄</span></div>
   </header>
 
   <main class="archive-main"><router-outlet /></main>
 
   <footer class="timeline-footer">
-    <div class="timeline-caption"><span>THE LIBRARY INDEX</span><small>CHOOSE A CHAPTER</small></div>
+    <div class="timeline-caption">
+      <span>THE LIBRARY INDEX</span>
+    </div>
     <nav class="chapter-timeline" aria-label="Library sections">
-      <a routerLink="/overview" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><span class="chapter-marker">01</span><span class="chapter-name">Overview</span></a>
-      <a routerLink="/books" routerLinkActive="active"><span class="chapter-marker">02</span><span class="chapter-name">Catalogue</span></a>
-      <a routerLink="/copies" routerLinkActive="active"><span class="chapter-marker">03</span><span class="chapter-name">Copies</span></a>
-      <a routerLink="/members" routerLinkActive="active"><span class="chapter-marker">04</span><span class="chapter-name">Members</span></a>
-      <a routerLink="/loans" routerLinkActive="active"><span class="chapter-marker">05</span><span class="chapter-name">Loans</span></a>
-      <a routerLink="/reservations" routerLinkActive="active"><span class="chapter-marker">06</span><span class="chapter-name">Reservations</span></a>
+      <a
+        routerLink="/overview"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ><span class="chapter-marker" aria-hidden="true"></span
+        ><span class="chapter-name">Overview</span></a
+      >
+      <a routerLink="/books" routerLinkActive="active"
+        ><span class="chapter-marker" aria-hidden="true"></span
+        ><span class="chapter-name">Catalogue</span></a
+      >
+      <a routerLink="/copies" routerLinkActive="active"
+        ><span class="chapter-marker" aria-hidden="true"></span
+        ><span class="chapter-name">Copies</span></a
+      >
+      <a routerLink="/members" routerLinkActive="active"
+        ><span class="chapter-marker" aria-hidden="true"></span
+        ><span class="chapter-name">Members</span></a
+      >
+      <a routerLink="/loans" routerLinkActive="active"
+        ><span class="chapter-marker" aria-hidden="true"></span
+        ><span class="chapter-name">Loans</span></a
+      >
+      <a routerLink="/reservations" routerLinkActive="active"
+        ><span class="chapter-marker" aria-hidden="true"></span
+        ><span class="chapter-name">Reservations</span></a
+      >
       <span class="timeline-line" aria-hidden="true"></span>
     </nav>
     <div class="timeline-end">1958 <span>—</span> 2026</div>
