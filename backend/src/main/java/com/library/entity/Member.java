@@ -5,49 +5,60 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "members")
 public class Member {
 
-    public enum MemberStatus {
-        ACTIVE,
-        INACTIVE,
-        SUSPENDED
-    }
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "member_id")
     private Long memberId;
 
     @NotBlank
-    @Column(name = "membership_number", nullable = false, unique = true, length = 30)
+    @Column(nullable = false, unique = true, length = 50)
     private String membershipNumber;
 
     @NotBlank
-    @Column(name = "full_name", nullable = false, length = 150)
+    @Column(nullable = false, length = 120)
     private String fullName;
 
     @NotBlank
     @Email
-    @Column(name = "email", nullable = false, unique = true, length = 150)
+    @Column(nullable = false, unique = true, length = 150)
     private String email;
 
-    @NotBlank
-    @Column(name = "phone", nullable = false, length = 20)
+    @Column(length = 20)
     private String phone;
 
     @NotNull
-    @Column(name = "join_date", nullable = false)
+    @Column(nullable = false)
     private LocalDate joinDate = LocalDate.now();
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "member_status", nullable = false, length = 20)
+    @Column(nullable = false, length = 20)
     private MemberStatus memberStatus = MemberStatus.ACTIVE;
 
+    @OneToMany(mappedBy = "member", fetch = FetchType.LAZY)
+    private List<Loan> loans = new ArrayList<>();
+
+    public enum MemberStatus {
+        ACTIVE,
+        SUSPENDED
+    }
+
     public Member() {
+    }
+
+    public Member(String membershipNumber, String fullName, String email, String phone) {
+        this.membershipNumber = membershipNumber;
+        this.fullName = fullName;
+        this.email = email;
+        this.phone = phone;
+        this.joinDate = LocalDate.now();
+        this.memberStatus = MemberStatus.ACTIVE;
     }
 
     public Long getMemberId() {
@@ -104,5 +115,13 @@ public class Member {
 
     public void setMemberStatus(MemberStatus memberStatus) {
         this.memberStatus = memberStatus;
+    }
+
+    public List<Loan> getLoans() {
+        return loans;
+    }
+
+    public void setLoans(List<Loan> loans) {
+        this.loans = loans;
     }
 }

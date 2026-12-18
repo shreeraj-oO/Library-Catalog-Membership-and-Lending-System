@@ -1,8 +1,8 @@
 package com.library.entity;
-
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "books")
@@ -10,34 +10,41 @@ public class Book {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "book_id")
     private Long bookId;
 
     @NotBlank
-    @Column(name = "isbn", nullable = false, unique = true, length = 20)
+    @Column(nullable = false, unique = true, length = 20)
     private String isbn;
 
     @NotBlank
-    @Column(name = "title", nullable = false, length = 255)
+    @Column(nullable = false, length = 200)
     private String title;
 
     @NotBlank
-    @Column(name = "author_name", nullable = false, length = 200)
+    @Column(nullable = false, length = 120)
     private String authorName;
 
-    @NotBlank
-    @Column(name = "publisher", nullable = false, length = 150)
+    @Column(length = 120)
     private String publisher;
 
-    @NotBlank
-    @Column(name = "category", nullable = false, length = 100)
+    @Column(length = 80)
     private String category;
 
-    @NotNull
-    @Column(name = "publication_year", nullable = false)
     private Integer publicationYear;
 
+    @OneToMany(mappedBy = "book", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<BookCopy> copies = new ArrayList<>();
+
     public Book() {
+    }
+
+    public Book(String isbn, String title, String authorName, String publisher, String category, Integer publicationYear) {
+        this.isbn = isbn;
+        this.title = title;
+        this.authorName = authorName;
+        this.publisher = publisher;
+        this.category = category;
+        this.publicationYear = publicationYear;
     }
 
     public Long getBookId() {
@@ -86,13 +93,5 @@ public class Book {
 
     public void setCategory(String category) {
         this.category = category;
-    }
-
-    public Integer getPublicationYear() {
-        return publicationYear;
-    }
-
-    public void setPublicationYear(Integer publicationYear) {
-        this.publicationYear = publicationYear;
     }
 }

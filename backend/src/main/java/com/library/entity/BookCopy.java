@@ -3,20 +3,15 @@ package com.library.entity;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "book_copies")
 public class BookCopy {
 
-    public enum CopyStatus {
-        AVAILABLE,
-        ISSUED,
-        MAINTENANCE
-    }
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "copy_id")
     private Long copyId;
 
     @NotNull
@@ -25,22 +20,40 @@ public class BookCopy {
     private Book book;
 
     @NotBlank
-    @Column(name = "accession_number", nullable = false, unique = true, length = 40)
+    @Column(nullable = false, unique = true, length = 64)
     private String accessionNumber;
 
-    @NotBlank
-    @Column(name = "shelf_location", nullable = false, length = 50)
+    @Column(length = 100)
     private String shelfLocation;
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "copy_status", nullable = false, length = 20)
+    @Column(nullable = false, length = 20)
     private CopyStatus copyStatus = CopyStatus.AVAILABLE;
 
-    @Column(name = "condition_notes", length = 255)
+    @Column(length = 500)
     private String conditionNotes;
 
+    @OneToMany(mappedBy = "copy", fetch = FetchType.LAZY)
+    private List<Loan> loans = new ArrayList<>();
+
+    public enum CopyStatus {
+        AVAILABLE,
+        LOANED,
+        RESERVED,
+        DAMAGED,
+        LOST
+    }
+
     public BookCopy() {
+    }
+
+    public BookCopy(Book book, String accessionNumber, String shelfLocation, String conditionNotes) {
+        this.book = book;
+        this.accessionNumber = accessionNumber;
+        this.shelfLocation = shelfLocation;
+        this.copyStatus = CopyStatus.AVAILABLE;
+        this.conditionNotes = conditionNotes;
     }
 
     public Long getCopyId() {
@@ -89,5 +102,13 @@ public class BookCopy {
 
     public void setConditionNotes(String conditionNotes) {
         this.conditionNotes = conditionNotes;
+    }
+
+    public List<Loan> getLoans() {
+        return loans;
+    }
+
+    public void setLoans(List<Loan> loans) {
+        this.loans = loans;
     }
 }

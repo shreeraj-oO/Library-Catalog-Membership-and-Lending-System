@@ -9,19 +9,12 @@ import java.time.LocalDate;
 @Table(name = "loans")
 public class Loan {
 
-    public enum LoanStatus {
-        ACTIVE,
-        RETURNED,
-        OVERDUE
-    }
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "loan_id")
     private Long loanId;
 
     @NotBlank
-    @Column(name = "loan_number", nullable = false, unique = true, length = 40)
+    @Column(nullable = false, unique = true, length = 50)
     private String loanNumber;
 
     @NotNull
@@ -35,22 +28,36 @@ public class Loan {
     private Member member;
 
     @NotNull
-    @Column(name = "issue_date", nullable = false)
+    @Column(nullable = false)
     private LocalDate issueDate;
 
     @NotNull
-    @Column(name = "due_date", nullable = false)
+    @Column(nullable = false)
     private LocalDate dueDate;
 
-    @Column(name = "return_date")
     private LocalDate returnDate;
 
     @NotNull
     @Enumerated(EnumType.STRING)
-    @Column(name = "loan_status", nullable = false, length = 20)
+    @Column(nullable = false, length = 20)
     private LoanStatus loanStatus = LoanStatus.ACTIVE;
 
+    public enum LoanStatus {
+        ACTIVE,
+        RETURNED,
+        OVERDUE
+    }
+
     public Loan() {
+    }
+
+    public Loan(String loanNumber, BookCopy copy, Member member, LocalDate issueDate, LocalDate dueDate) {
+        this.loanNumber = loanNumber;
+        this.copy = copy;
+        this.member = member;
+        this.issueDate = issueDate;
+        this.dueDate = dueDate;
+        this.loanStatus = LoanStatus.ACTIVE;
     }
 
     public Long getLoanId() {
