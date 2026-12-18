@@ -1,49 +1,42 @@
 <div class="archive-app">
-  <header class="masthead">
-    <a class="identity" routerLink="/overview" aria-label="The Reading Room home">
-      <span class="identity-mark" aria-hidden="true"></span>
-      <span class="identity-name">THE READING ROOM<small>LIBRARY · EST. 1958</small></span>
-    </a>
-    <div class="masthead-center">COLLECTION INDEX&nbsp; / &nbsp;EST. 1958</div>
-    <div class="masthead-account"><span>ADMIN</span><span class="account-caret">⌄</span></div>
+  <div class="ring-field" aria-hidden="true">
+    @for (size of ringSizes; track size) {
+      <span [style.--ring-size]="size + '%'" [style.--ring-angle]="size / 4 + 'deg'"></span>
+    }
+  </div>
+
+  <header class="site-header">
+    <a class="admin-pill" routerLink="/members">MEMBERSHIP</a>
   </header>
 
   <main class="archive-main"><router-outlet /></main>
 
   <footer class="timeline-footer">
-    <div class="timeline-caption">
-      <span>THE LIBRARY INDEX</span>
-    </div>
+    <span class="timeline-year">1958</span>
     <nav class="chapter-timeline" aria-label="Library sections">
       <a
         routerLink="/overview"
         routerLinkActive="active"
         [routerLinkActiveOptions]="{ exact: true }"
-        ><span class="chapter-marker" aria-hidden="true"></span
-        ><span class="chapter-name">Overview</span></a
+        ><span class="timeline-mark"></span><span>Overview</span></a
       >
       <a routerLink="/books" routerLinkActive="active"
-        ><span class="chapter-marker" aria-hidden="true"></span
-        ><span class="chapter-name">Catalogue</span></a
+        ><span class="timeline-mark"></span><span>Catalogue</span></a
       >
       <a routerLink="/copies" routerLinkActive="active"
-        ><span class="chapter-marker" aria-hidden="true"></span
-        ><span class="chapter-name">Copies</span></a
+        ><span class="timeline-mark"></span><span>Copies</span></a
       >
       <a routerLink="/members" routerLinkActive="active"
-        ><span class="chapter-marker" aria-hidden="true"></span
-        ><span class="chapter-name">Members</span></a
+        ><span class="timeline-mark"></span><span>Members</span></a
       >
       <a routerLink="/loans" routerLinkActive="active"
-        ><span class="chapter-marker" aria-hidden="true"></span
-        ><span class="chapter-name">Loans</span></a
+        ><span class="timeline-mark"></span><span>Loans</span></a
       >
       <a routerLink="/reservations" routerLinkActive="active"
-        ><span class="chapter-marker" aria-hidden="true"></span
-        ><span class="chapter-name">Reservations</span></a
+        ><span class="timeline-mark"></span><span>Reservations</span></a
       >
-      <span class="timeline-line" aria-hidden="true"></span>
+      <i class="timeline-line" aria-hidden="true"></i>
     </nav>
-    <div class="timeline-end">1958 <span>—</span> 2026</div>
+    <span class="timeline-year">2026</span>
   </footer>
 </div>

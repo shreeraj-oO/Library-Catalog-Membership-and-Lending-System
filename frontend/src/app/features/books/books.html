@@ -1,134 +1,107 @@
 <div class="books-page">
-  <section class="catalogue-intro">
-    <div class="catalogue-title">
-      <p class="eyebrow">THE READING ROOM <span>/</span> 02</p>
-      <h1>Book <em>catalogue</em></h1>
-    </div>
-    <div class="catalogue-art" aria-hidden="true">
-      <div class="catalogue-rings"></div>
-    </div>
-    <button class="add-button" (click)="addBook()"><span>ADD A BOOK</span><b>+</b></button>
+  <section class="chapter-stage catalogue-stage">
+    <span class="stage-year stage-year-start">1958</span>
+    <span class="stage-year stage-year-end">2026</span>
+    <h1 class="stage-site-title">Library</h1>
+    <div class="stage-index">02 / 06 <i></i> THE COLLECTION</div>
+    <h2 class="stage-feature-title">Catalogue</h2>
   </section>
 
-  <div class="catalogue-section-head">
-    <span>ARCHIVE</span><i></i>
-    <b>{{ filteredBooks.length.toString().padStart(2, '0') }} RECORDS</b>
-  </div>
-  <div class="catalogue-toolbar">
-    <input
-      type="text"
-      placeholder="Find a title, author or ISBN"
-      [(ngModel)]="searchTerm"
-      aria-label="Search books"
-    />
-    <select [(ngModel)]="selectedCategory" aria-label="Filter by category">
-      @for (category of categories; track category) {
-        <option [value]="category">{{ category }}</option>
-      }
-    </select>
-  </div>
+  <section class="book-archive" aria-labelledby="archive-title">
+    <div class="archive-heading">
+      <div>
+        <p class="archive-kicker">THE READING ROOM · 02</p>
+        <h2 id="archive-title">Books</h2>
+      </div>
+      <button class="add-button" (click)="addBook()">Add a book <span>+</span></button>
+    </div>
 
-  <div class="table-container">
-    <table>
-      <thead>
-        <tr>
-          <th>Record</th>
-          <th>ISBN</th>
-          <th>Publisher</th>
-          <th>Category</th>
-          <th>Year</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (book of filteredBooks; track book.bookId) {
-          <tr>
-            <td class="record-cell">
-              <span class="book-index">{{
-                (books.indexOf(book) + 1).toString().padStart(2, '0')
-              }}</span><span class="book-name"
-                ><strong>{{ book.title }}</strong
-                ><small>{{ book.authorName }}</small></span
-              >
-            </td>
-            <td>{{ book.isbn }}</td>
-            <td>{{ book.publisher }}</td>
-            <td>
-              <span class="category-label">{{ book.category }}</span>
-            </td>
-            <td>{{ book.publicationYear }}</td>
-            <td class="actions">
-              <button class="edit-button" (click)="editBook(book)">Edit</button
-              ><button class="delete-button" (click)="deleteBook(book.bookId)">Remove</button>
-            </td>
-          </tr>
-        } @empty {
-          <tr>
-            <td colspan="6" class="empty-message">
-              No records found. Try another search or category.
-            </td>
-          </tr>
+    <div class="archive-filters">
+      <input
+        type="text"
+        placeholder="Find a title, author or ISBN"
+        [(ngModel)]="searchTerm"
+        aria-label="Search books"
+      />
+      <select [(ngModel)]="selectedCategory" aria-label="Filter by category">
+        @for (category of categories; track category) {
+          <option [value]="category">{{ category }}</option>
         }
-      </tbody>
-    </table>
-  </div>
+      </select>
+      <span>{{ filteredBooks.length.toString().padStart(2, '0') }} records</span>
+    </div>
+
+    <div class="book-records">
+      @for (book of filteredBooks; track book.bookId) {
+        <article class="book-record">
+          <div class="record-main">
+            <span class="record-index">{{
+              (books.indexOf(book) + 1).toString().padStart(2, '0')
+            }}</span>
+            <div class="record-title">
+              <h3>{{ book.title }}</h3>
+              <p>{{ book.authorName }}</p>
+            </div>
+            <span class="record-year">{{ book.publicationYear }}</span>
+            <div class="record-actions">
+              <button class="edit-button" (click)="editBook(book)">Edit</button>
+              <button class="delete-button" (click)="deleteBook(book.bookId)">Remove</button>
+            </div>
+          </div>
+          <div class="record-details">
+            <span>{{ book.isbn }}</span><span>{{ book.publisher }}</span
+            ><span>{{ book.category }}</span>
+          </div>
+        </article>
+      } @empty {
+        <p class="empty-message">No matching records.</p>
+      }
+    </div>
+  </section>
 
   @if (showForm) {
     <div class="form-overlay">
       <section class="book-form" role="dialog" aria-modal="true" aria-labelledby="book-form-title">
         <div class="form-heading">
           <div>
-            <p class="eyebrow">THE READING ROOM · CATALOGUE</p>
+            <p class="archive-kicker">THE READING ROOM · CATALOGUE</p>
             <h2 id="book-form-title">
-              {{ editingBookId !== null ? 'Edit this record' : 'Add to the collection' }}
+              {{ editingBookId !== null ? 'Edit record' : 'Add a book' }}
             </h2>
           </div>
           <button class="close-button" aria-label="Close form" (click)="closeForm()">×</button>
         </div>
         <form #bookForm="ngForm" (ngSubmit)="saveBook()">
           <label
-            >Book title<input
-              type="text"
-              name="title"
-              [(ngModel)]="formBook.title"
-              required
-              placeholder="Enter book title"
+            >Book title<input type="text" name="title" [(ngModel)]="formBook.title" required
           /></label>
           <label
-            >Author<input
-              type="text"
-              name="authorName"
-              [(ngModel)]="formBook.authorName"
-              required
-              placeholder="Enter author name"
+            >Author<input type="text" name="authorName" [(ngModel)]="formBook.authorName" required
           /></label>
           <div class="form-row">
             <label
-              >ISBN<input
-                type="text"
-                name="isbn"
-                [(ngModel)]="formBook.isbn"
-                required
-                placeholder="Enter ISBN" /></label
-            ><label
+              >ISBN<input type="text" name="isbn" [(ngModel)]="formBook.isbn" required
+            /></label>
+            <label
               >Publisher<input
                 type="text"
                 name="publisher"
                 [(ngModel)]="formBook.publisher"
                 required
-                placeholder="Enter publisher"
             /></label>
           </div>
           <div class="form-row">
             <label
-              >Category<select name="category" [(ngModel)]="formBook.category" required>
+              >Category
+              <select name="category" [(ngModel)]="formBook.category" required>
                 <option value="Technology">Technology</option>
                 <option value="Fiction">Fiction</option>
                 <option value="Science">Science</option>
                 <option value="History">History</option>
                 <option value="Education">Education</option>
-              </select></label
-            ><label
+              </select>
+            </label>
+            <label
               >Publication year<input
                 type="number"
                 name="publicationYear"
@@ -139,9 +112,9 @@
             /></label>
           </div>
           <div class="form-actions">
-            <button type="button" class="cancel-button" (click)="closeForm()">Cancel</button
-            ><button type="submit" class="add-button" [disabled]="bookForm.invalid">
-              {{ editingBookId !== null ? 'Save record' : 'Add to collection' }}<b>↗</b>
+            <button type="button" class="cancel-button" (click)="closeForm()">Cancel</button>
+            <button type="submit" class="save-button" [disabled]="bookForm.invalid">
+              {{ editingBookId !== null ? 'Save record' : 'Add to catalogue' }}
             </button>
           </div>
         </form>
