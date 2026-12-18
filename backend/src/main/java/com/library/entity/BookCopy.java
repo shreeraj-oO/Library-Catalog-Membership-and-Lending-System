@@ -13,7 +13,7 @@ public class BookCopy {
         ISSUED,
         MAINTENANCE
     }
-
+ 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "copy_id")

@@ -16,7 +16,7 @@ public class Book {
     @NotBlank
     @Column(name = "isbn", nullable = false, unique = true, length = 20)
     private String isbn;
-
+ 
     @NotBlank
     @Column(name = "title", nullable = false, length = 255)
     private String title;
