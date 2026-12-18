@@ -1,39 +1,45 @@
 import { Books } from './features/books/books';
-import { Routes } from '@angular/router';
+import { Routes, RouterLink } from '@angular/router';
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 
 @Component({
   standalone: true,
+  imports: [RouterLink],
+  styleUrl: './library-page.css',
   template: `
-    <div class="page-heading">
-      <p class="eyebrow">LIBRARY MANAGEMENT SYSTEM</p>
-      <h1>{{ title }}</h1>
-      <p class="page-description">{{ description }}</p>
-    </div>
-
     @if (isOverview) {
-      <div class="welcome-panel">
-        <div>
-          <p class="eyebrow">WELCOME BACK</p>
-          <h2>Library at a glance</h2>
-          <p>
-            Manage your catalogue, book copies, memberships
-            and lending activities from one place.
-          </p>
+      <section class="opening-chapter">
+        <div class="chapter-overline"><span>THE READING ROOM</span><i></i><span>AN INDEX OF STORIES & READERS</span><b>01 / 06</b></div>
+        <div class="opening-layout">
+          <div class="opening-copy">
+            <p class="opening-kicker">A LIBRARY IS ALWAYS BECOMING</p>
+            <h1>Stories<br><em>in motion.</em></h1>
+            <p class="opening-description">A home for books, for readers, for the space between a first page and a last. Find your next story in the collection.</p>
+            <a class="enter-collection" routerLink="/books"><span>ENTER THE CATALOGUE</span><b>↗</b></a>
+          </div>
+          <div class="opening-art" aria-label="Concentric rings representing the living library collection">
+            <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-orbit orbit-three"></div>
+            <div class="art-core"><span>LIBRARY</span><b>1958</b></div>
+            <span class="art-label label-top">A GROWING COLLECTION</span><span class="art-label label-bottom">EVERY BOOK LEAVES A TRACE</span>
+            <span class="art-coordinate">60° 23′ 10.6″ N</span>
+          </div>
         </div>
-      </div>
-
-      <div class="section-heading">
-        <h2>Management modules</h2>
-        <p>Select a module from the sidebar to get started.</p>
-      </div>
+        <div class="opening-foot"><span>SCROLL THROUGH THE INDEX</span><span>COLLECTION · MEMBERSHIP · LENDING</span><span>EST. 1958</span></div>
+      </section>
     } @else {
-      <div class="empty-section">
-        <div class="empty-symbol">▤</div>
-        <h2>{{ title }} page</h2>
-        <p>This section is ready for implementation.</p>
-      </div>
+      <section class="chapter-page">
+        <div class="chapter-overline"><span>THE READING ROOM</span><i></i><span>{{ sectionLabel }}</span><b>{{ sectionNumber }} / 06</b></div>
+        <div class="chapter-page-layout">
+          <div class="chapter-page-copy">
+            <p class="opening-kicker">A CHAPTER OF THE LIBRARY</p>
+            <h1>{{ title }}</h1>
+            <p class="opening-description">{{ description }}</p>
+            <div class="chapter-empty"><span class="chapter-empty-mark">{{ sectionNumber }}</span><div><strong>{{ title }} records</strong><p>This part of the collection is ready to be explored.</p></div></div>
+          </div>
+          <div class="chapter-page-art" aria-hidden="true"><div class="chapter-ring ring-large"></div><div class="chapter-ring ring-mid"></div><div class="chapter-ring ring-small"></div><span>{{ sectionNumber }}</span></div>
+        </div>
+      </section>
     }
   `
 })
@@ -43,6 +49,8 @@ class LibraryPage {
   title = this.route.snapshot.data['title'];
   description = this.route.snapshot.data['description'];
   isOverview = this.route.snapshot.data['overview'] ?? false;
+  sectionLabel = this.route.snapshot.data['label'] ?? this.title.toUpperCase();
+  sectionNumber = this.route.snapshot.data['number'] ?? '01';
 }
 
 export const routes: Routes = [
@@ -69,7 +77,8 @@ export const routes: Routes = [
     component: LibraryPage,
     data: {
       title: 'Book Copies',
-      description: 'Manage physical copies and their availability.'
+      description: 'Follow every physical copy as it moves through the collection.',
+      label: 'THE SHELVES', number: '03'
     }
   },
   {
@@ -77,7 +86,8 @@ export const routes: Routes = [
     component: LibraryPage,
     data: {
       title: 'Members',
-      description: 'Manage library membership records.'
+      description: 'The readers who give every story a life beyond its pages.',
+      label: 'OUR READERS', number: '04'
     }
   },
   {
@@ -85,7 +95,8 @@ export const routes: Routes = [
     component: LibraryPage,
     data: {
       title: 'Loans',
-      description: 'Manage book issues and returns.'
+      description: 'Books in motion, moving from one reader to the next.',
+      label: 'IN CIRCULATION', number: '05'
     }
   },
   {
@@ -93,7 +104,8 @@ export const routes: Routes = [
     component: LibraryPage,
     data: {
       title: 'Reservations',
-      description: 'Manage book reservations.'
+      description: 'A place held in the reading journey, ready for its next chapter.',
+      label: 'WAITING LIST', number: '06'
     }
   },
   {

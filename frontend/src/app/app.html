@@ -1,33 +1,26 @@
-<div class="app-layout">
-  <aside class="sidebar">
-    <a class="brand" routerLink="/overview" aria-label="Libra home">
-      <span class="brand-mark" aria-hidden="true"><i></i></span>
-      <span class="brand-copy"><strong>LIBRA</strong><small>LIBRARY SYSTEM</small></span>
+<div class="archive-app">
+  <header class="masthead">
+    <a class="identity" routerLink="/overview" aria-label="The Reading Room home">
+      <span class="identity-mark" aria-hidden="true"><i></i></span>
+      <span class="identity-name">THE READING ROOM<small>LIBRARY · EST. 1958</small></span>
     </a>
+    <div class="masthead-center"><span class="live-dot"></span> A LIVING COLLECTION <b>·</b> OPEN TODAY</div>
+    <div class="masthead-account"><span class="account-initial">A</span><span>ADMINISTRATION</span><span class="account-caret">⌄</span></div>
+  </header>
 
-    <div class="library-label"><span class="status-dot"></span> CENTRAL LIBRARY</div>
-    <nav class="nav-section" aria-label="Main navigation">
-      <p class="nav-heading">WORKSPACE</p>
-      <a routerLink="/overview" routerLinkActive="active"><span class="nav-icon">⌂</span>Overview<span class="nav-arrow">↗</span></a>
-      <p class="nav-heading">COLLECTION</p>
-      <a routerLink="/books" routerLinkActive="active"><span class="nav-icon">▤</span>Book catalogue<span class="nav-arrow">↗</span></a>
-      <a routerLink="/copies" routerLinkActive="active"><span class="nav-icon">▥</span>Book copies<span class="nav-arrow">↗</span></a>
-      <p class="nav-heading">COMMUNITY</p>
-      <a routerLink="/members" routerLinkActive="active"><span class="nav-icon">♙</span>Members<span class="nav-arrow">↗</span></a>
-      <a routerLink="/loans" routerLinkActive="active"><span class="nav-icon">⇄</span>Loans<span class="nav-arrow">↗</span></a>
-      <a routerLink="/reservations" routerLinkActive="active"><span class="nav-icon">▧</span>Reservations<span class="nav-arrow">↗</span></a>
+  <main class="archive-main"><router-outlet /></main>
+
+  <footer class="timeline-footer">
+    <div class="timeline-caption"><span>THE LIBRARY INDEX</span><small>CHOOSE A CHAPTER</small></div>
+    <nav class="chapter-timeline" aria-label="Library sections">
+      <a routerLink="/overview" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><span class="chapter-marker">01</span><span class="chapter-name">Overview</span></a>
+      <a routerLink="/books" routerLinkActive="active"><span class="chapter-marker">02</span><span class="chapter-name">Catalogue</span></a>
+      <a routerLink="/copies" routerLinkActive="active"><span class="chapter-marker">03</span><span class="chapter-name">Copies</span></a>
+      <a routerLink="/members" routerLinkActive="active"><span class="chapter-marker">04</span><span class="chapter-name">Members</span></a>
+      <a routerLink="/loans" routerLinkActive="active"><span class="chapter-marker">05</span><span class="chapter-name">Loans</span></a>
+      <a routerLink="/reservations" routerLinkActive="active"><span class="chapter-marker">06</span><span class="chapter-name">Reservations</span></a>
+      <span class="timeline-line" aria-hidden="true"></span>
     </nav>
-
-    <div class="sidebar-note"><span class="note-mark">“</span><p>A library is a growing organism.</p><small>— S. R. Ranganathan</small></div>
-    <div class="sidebar-footer"><span class="live-indicator"></span>All systems operational<span class="version">LIBRA · 01</span></div>
-  </aside>
-
-  <main class="main-area">
-    <header class="topbar">
-      <div class="topbar-context"><span>LIBRARY /</span><strong> MANAGEMENT</strong></div>
-      <div class="user-area"><span class="user-avatar">A</span><span class="user-details"><strong>Administrator</strong><small>Library admin</small></span><span class="user-menu">⌄</span></div>
-    </header>
-    <section class="page-content"><router-outlet /></section>
-    <footer class="page-footer"><span>LIBRA LIBRARY SYSTEM</span><span>KNOWLEDGE, KEPT IN CIRCULATION <i></i></span></footer>
-  </main>
+    <div class="timeline-end">1958 <span>—</span> 2026</div>
+  </footer>
 </div>
