@@ -1,78 +1,33 @@
-
 <div class="app-layout">
-
   <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-mark">L</div>
-      <div>
-        <h2>Libra</h2>
-        <p>Library Management</p>
-      </div>
-    </div>
+    <a class="brand" routerLink="/overview" aria-label="Libra home">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <span class="brand-copy"><strong>LIBRA</strong><small>LIBRARY SYSTEM</small></span>
+    </a>
 
-    <div class="nav-section">
+    <div class="library-label"><span class="status-dot"></span> CENTRAL LIBRARY</div>
+    <nav class="nav-section" aria-label="Main navigation">
       <p class="nav-heading">WORKSPACE</p>
+      <a routerLink="/overview" routerLinkActive="active"><span class="nav-icon">⌂</span>Overview<span class="nav-arrow">↗</span></a>
+      <p class="nav-heading">COLLECTION</p>
+      <a routerLink="/books" routerLinkActive="active"><span class="nav-icon">▤</span>Book catalogue<span class="nav-arrow">↗</span></a>
+      <a routerLink="/copies" routerLinkActive="active"><span class="nav-icon">▥</span>Book copies<span class="nav-arrow">↗</span></a>
+      <p class="nav-heading">COMMUNITY</p>
+      <a routerLink="/members" routerLinkActive="active"><span class="nav-icon">♙</span>Members<span class="nav-arrow">↗</span></a>
+      <a routerLink="/loans" routerLinkActive="active"><span class="nav-icon">⇄</span>Loans<span class="nav-arrow">↗</span></a>
+      <a routerLink="/reservations" routerLinkActive="active"><span class="nav-icon">▧</span>Reservations<span class="nav-arrow">↗</span></a>
+    </nav>
 
-      <a routerLink="/overview" routerLinkActive="active">
-        <span class="nav-icon">⌂</span>
-        Overview
-      </a>
-
-      <p class="nav-heading">LIBRARY</p>
-
-      <a routerLink="/books" routerLinkActive="active">
-        <span class="nav-icon">▤</span>
-        Book Catalogue
-      </a>
-
-      <a routerLink="/copies" routerLinkActive="active">
-        <span class="nav-icon">▥</span>
-        Book Copies
-      </a>
-
-      <p class="nav-heading">PEOPLE & SERVICES</p>
-
-      <a routerLink="/members" routerLinkActive="active">
-        <span class="nav-icon">♙</span>
-        Members
-      </a>
-
-      <a routerLink="/loans" routerLinkActive="active">
-        <span class="nav-icon">⇄</span>
-        Loans
-      </a>
-
-      <a routerLink="/reservations" routerLinkActive="active">
-        <span class="nav-icon">▧</span>
-        Reservations
-      </a>
-    </div>
-
-    <div class="sidebar-footer">
-      <span class="status-dot"></span>
-      Library system
-      <small>Management portal</small>
-    </div>
+    <div class="sidebar-note"><span class="note-mark">“</span><p>A library is a growing organism.</p><small>— S. R. Ranganathan</small></div>
+    <div class="sidebar-footer"><span class="live-indicator"></span>All systems operational<span class="version">LIBRA · 01</span></div>
   </aside>
 
   <main class="main-area">
     <header class="topbar">
-      <div>
-        <p class="breadcrumb">Library / Management</p>
-      </div>
-
-      <div class="user-area">
-        <div class="user-avatar">A</div>
-        <div class="user-details">
-          <strong>Administrator</strong>
-          <small>Library Admin</small>
-        </div>
-      </div>
+      <div class="topbar-context"><span>LIBRARY /</span><strong> MANAGEMENT</strong></div>
+      <div class="user-area"><span class="user-avatar">A</span><span class="user-details"><strong>Administrator</strong><small>Library admin</small></span><span class="user-menu">⌄</span></div>
     </header>
-
-    <section class="page-content">
-      <router-outlet />
-    </section>
+    <section class="page-content"><router-outlet /></section>
+    <footer class="page-footer"><span>LIBRA LIBRARY SYSTEM</span><span>KNOWLEDGE, KEPT IN CIRCULATION <i></i></span></footer>
   </main>
-
 </div>
