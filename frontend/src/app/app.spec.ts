@@ -18,11 +18,12 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render title', async () => {
+  it('should render the library navigation', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('.admin-pill')?.textContent).toContain('MEMBERSHIP');
+    expect(compiled.querySelector('.chapter-timeline')?.textContent).toContain('Catalogue');
+    expect(compiled.querySelectorAll('.chapter-timeline a')).toHaveLength(6);
   });
 });

@@ -16,64 +16,6 @@
     repeating-linear-gradient(97deg, #625f5107 0 1px, transparent 1px 4px);
 }
 
-.home-experience {
-  padding-bottom: 82px;
-}
-
-.workspace-header {
-  position: sticky;
-  z-index: 4;
-  top: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 15px clamp(20px, 5vw, 76px);
-  border-bottom: 1px solid #abb3a4;
-  background: #f1eee4;
-}
-
-.workspace-brand {
-  color: #263b30;
-  font:
-    26px Baskerville,
-    'Iowan Old Style',
-    'Palatino Linotype',
-    serif;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.workspace-brand span {
-  margin-left: 6px;
-  color: #526757;
-  font:
-    10px 'Avenir Next',
-    'Helvetica Neue',
-    sans-serif;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
-
-.workspace-nav {
-  display: flex;
-  align-items: center;
-  gap: clamp(12px, 2vw, 30px);
-}
-.workspace-nav a {
-  padding: 8px 0;
-  border-bottom: 2px solid transparent;
-  color: #415346;
-  font-size: 13px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.workspace-nav a:hover,
-.workspace-nav a.active {
-  color: #245e4c;
-  border-bottom-color: #477b66;
-}
-
 .ring-field {
   position: fixed;
   z-index: 0;
@@ -110,38 +52,6 @@
   border-radius: 50% 45% 55% 48% / 54% 47% 51% 45%;
 }
 
-.site-header {
-  position: absolute;
-  z-index: 4;
-  top: 28px;
-  right: 28px;
-}
-
-.admin-pill {
-  min-width: 128px;
-  min-height: 54px;
-  display: grid;
-  place-items: center;
-  padding: 0 24px;
-  border: 1px solid #f8f6ef;
-  border-radius: 999px;
-  color: #28322c;
-  background: #fbfaf5;
-  text-decoration: none;
-  font-size: 12px;
-  letter-spacing: 0.7px;
-  transition:
-    color 180ms ease,
-    background 180ms ease,
-    transform 180ms ease;
-}
-
-.admin-pill:hover {
-  transform: translateY(-1px);
-  color: #fff;
-  background: #4b6657;
-}
-
 .archive-main {
   position: relative;
   flex: 1;
@@ -152,19 +62,17 @@
   z-index: 1;
 }
 
-.timeline-footer {
-  position: fixed;
-  z-index: 3;
-  right: 0;
-  bottom: 0;
-  left: 0;
+.timeline-header {
+  position: sticky;
+  z-index: 5;
+  top: 0;
   min-height: 82px;
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr) 48px;
   align-items: end;
   gap: 16px;
-  padding: 0 3.4vw 16px;
-  border-top: 1px solid #777a6c40;
+  padding: 12px 3.4vw 16px;
+  border-bottom: 1px solid #777a6c40;
   background: #e9e6dc;
   color: #4e594e;
 }
@@ -236,43 +144,16 @@
 }
 
 @media (max-width: 760px) {
-  .home-experience {
-    padding-bottom: 78px;
-  }
-  .workspace-header {
-    display: block;
-    padding: 12px 18px 5px;
-  }
-  .workspace-brand {
-    display: inline-block;
-    font-size: 23px;
-  }
-  .workspace-nav {
-    gap: 18px;
-    overflow-x: auto;
-  }
-  .workspace-nav a {
-    font-size: 12px;
-  }
   .ring-field {
     top: 50svh;
     width: min(96vw, 700px);
   }
 
-  .site-header {
-    top: 16px;
-    right: 16px;
-  }
-  .admin-pill {
-    min-width: 94px;
-    min-height: 42px;
-    font-size: 10px;
-  }
-  .timeline-footer {
+  .timeline-header {
     min-height: 78px;
     grid-template-columns: 36px minmax(0, 1fr) 36px;
     gap: 8px;
-    padding: 0 12px 13px;
+    padding: 10px 12px 13px;
     background: #e9e6dc;
   }
   .timeline-year {
