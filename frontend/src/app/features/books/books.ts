@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  HostListener,
+  OnInit,
+  ViewChild,
+  inject,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library-store';
@@ -18,6 +26,10 @@ export class Books implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly transition = inject(RingTransitionService);
 
+  @ViewChild('dialogPanel') dialogPanel?: ElementRef<HTMLElement>;
+  @ViewChild('titleInput') titleInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('confirmCancelBtn') confirmCancelBtn?: ElementRef<HTMLButtonElement>;
+
   searchTerm = '';
   selectedCategory = 'All';
   selectedPublisher = 'All';
@@ -30,6 +42,11 @@ export class Books implements OnInit {
   currentYear = new Date().getFullYear();
   formBook = this.emptyBook();
 
+  /** Themed inline delete confirmation & notice modals (replaces native confirm/alert) */
+  pendingDeleteBook: Book | null = null;
+  noticeMessage: string | null = null;
+
+  private lastFocusTarget: HTMLElement | null = null;
   private lastMetaKey = '';
   private cachedCategories: string[] = [];
   private cachedPublishers: string[] = [];
@@ -41,10 +58,37 @@ export class Books implements OnInit {
     }
   }
 
-  @HostListener('window:keydown.escape')
-  onEscape(): void {
-    if (this.showForm) {
-      this.closeForm();
+  @HostListener('window:keydown', ['$event'])
+  onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      if (this.noticeMessage) {
+        this.dismissNotice();
+      } else if (this.pendingDeleteBook) {
+        this.cancelDelete();
+      } else if (this.showForm) {
+        this.closeForm();
+      }
+      return;
+    }
+
+    // Simple WAI-ARIA focus trap while the Add/Edit modal is open
+    if (event.key === 'Tab' && this.showForm && this.dialogPanel) {
+      const container = this.dialogPanel.nativeElement;
+      const focusables = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
   }
 
@@ -53,7 +97,7 @@ export class Books implements OnInit {
   }
 
   private refreshMetaIfNeeded(): void {
-    const key = this.books.map((b) => `${b.category}:${b.publisher}`).join('|');
+    const key = `${this.store.version()}:${this.books.length}`;
     if (key === this.lastMetaKey) return;
     this.lastMetaKey = key;
     this.cachedCategories = [
@@ -143,16 +187,37 @@ export class Books implements OnInit {
     };
   }
 
+  private rememberFocus(): void {
+    this.lastFocusTarget =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+
+  private restoreFocus(): void {
+    const target = this.lastFocusTarget;
+    this.lastFocusTarget = null;
+    if (target) {
+      queueMicrotask(() => target.focus());
+    }
+  }
+
+  private focusLater(getEl: () => HTMLElement | undefined): void {
+    window.setTimeout(() => getEl()?.focus(), 0);
+  }
+
   addBook(): void {
+    this.rememberFocus();
     this.editingBookId = null;
     this.formBook = this.emptyBook();
     this.showForm = true;
+    this.focusLater(() => this.titleInput?.nativeElement);
   }
 
   editBook(book: Book): void {
+    this.rememberFocus();
     this.editingBookId = book.bookId ?? null;
     this.formBook = { ...book };
     this.showForm = true;
+    this.focusLater(() => this.titleInput?.nativeElement);
   }
 
   saveBook(): void {
@@ -167,11 +232,34 @@ export class Books implements OnInit {
     this.closeForm();
   }
 
-  deleteBook(id?: number): void {
-    if (id === undefined || !window.confirm('Remove this book from the catalogue?')) return;
-    if (!this.store.removeBook(id)) {
-      window.alert('This book has copies or reservations and cannot be removed.');
+  requestDelete(book: Book): void {
+    this.rememberFocus();
+    this.pendingDeleteBook = book;
+    this.focusLater(() => this.confirmCancelBtn?.nativeElement);
+  }
+
+  confirmDelete(): void {
+    const book = this.pendingDeleteBook;
+    this.pendingDeleteBook = null;
+    if (book?.bookId === undefined) {
+      this.restoreFocus();
+      return;
     }
+    if (!this.store.removeBook(book.bookId)) {
+      this.noticeMessage = `"${book.title}" has active copies or reservations and cannot be removed yet.`;
+      return;
+    }
+    this.restoreFocus();
+  }
+
+  cancelDelete(): void {
+    this.pendingDeleteBook = null;
+    this.restoreFocus();
+  }
+
+  dismissNotice(): void {
+    this.noticeMessage = null;
+    this.restoreFocus();
   }
 
   onOverlayClick(event: MouseEvent): void {
@@ -180,10 +268,23 @@ export class Books implements OnInit {
     }
   }
 
+  onConfirmOverlayClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.cancelDelete();
+    }
+  }
+
+  onNoticeOverlayClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.dismissNotice();
+    }
+  }
+
   closeForm(): void {
     this.showForm = false;
     this.editingBookId = null;
     this.formBook = this.emptyBook();
+    this.restoreFocus();
   }
 
   goHome(event: MouseEvent): void {

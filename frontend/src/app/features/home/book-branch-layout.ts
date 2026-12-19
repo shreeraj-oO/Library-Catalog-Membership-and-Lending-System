@@ -19,6 +19,15 @@ export interface BranchItem {
   color: string;
   fontStyle: 'normal' | 'italic';
   depth: number;
+  /** Exact real bark attachment anchor in 1000x1000 SVG space */
+  anchorX: number;
+  anchorY: number;
+  anchorDeg: number;
+  anchorRadius: number;
+  /** Natural spring physics constants (primary boughs stiffer, forks lighter) */
+  stiffness: number;
+  damping: number;
+  swaySign: number;
   glyphs: BranchGlyph[];
 }
 
@@ -35,7 +44,35 @@ export const MAX_BRANCH_BOOKS = 8;
 
 const CENTER_X = 500;
 const CENTER_Y = 500;
-const BARK_START_R = 508;
+
+/** Real measured outer bark radii of tree-ring.webp (1000x1000 space) */
+function barkRadiusAt(deg: number): number {
+  const norm = ((deg % 360) + 360) % 360;
+  const samples: [number, number][] = [
+    [16, 466.3],
+    [26, 460.8],
+    [154, 471.7],
+    [164, 473.6],
+    [196, 448.9],
+    [204, 436.8],
+    [240, 461.5],
+    [250, 454.5],
+    [260, 464.9],
+    [270, 482.1],
+    [334, 467.6],
+    [344, 465.0],
+  ];
+  let best = samples[0];
+  let bestDiff = 999;
+  for (const s of samples) {
+    const diff = Math.abs(((norm - s[0] + 180) % 360) - 180);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = s;
+    }
+  }
+  return best[1];
+}
 
 /** Cohesive dark cyan-green / spruce / fjord-teal ink range (distinct shade per book) */
 const BRANCH_COLORS = [
@@ -56,15 +93,10 @@ interface Vec2 {
 
 interface BranchSlot {
   side: 'left' | 'right';
-  /** Radial angle off bark (avoids rigid 0°/90°/180°/270° axes) */
   angleDeg: number;
-  /** Diagonal outer length along organic curve */
   length: number;
-  /** Vertical drift curving away from horizontal */
   bendY: number;
-  /** S-curve amplitude making letters flow like living branches */
   sWave: number;
-  /** Optional parent slot index + parametric t to fork directly off another book branch */
   forkFrom?: { slotIdx: number; t: number; offsetX: number; offsetY: number };
   depth: number;
 }
@@ -123,7 +155,6 @@ function tAtDistance(table: number[], dist: number): number {
   return 1;
 }
 
-/** Deterministic pseudo-random offset [-1, 1] for subtle organic letter sway */
 function seededUnit(seed: number): number {
   const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
   return (x - Math.floor(x)) * 2 - 1;
@@ -132,25 +163,42 @@ function seededUnit(seed: number): number {
 function buildCurveForSlot(
   slot: BranchSlot,
   computedCurves: ({ p0: Vec2; p1: Vec2; p2: Vec2; p3: Vec2 } | null)[],
-): { p0: Vec2; p1: Vec2; p2: Vec2; p3: Vec2 } {
+): {
+  p0: Vec2;
+  p1: Vec2;
+  p2: Vec2;
+  p3: Vec2;
+  anchorX: number;
+  anchorY: number;
+  anchorDeg: number;
+  anchorRadius: number;
+} {
   const dir = slot.side === 'right' ? 1 : -1;
-  let start = polar(slot.angleDeg, BARK_START_R);
+  const realBarkR = barkRadiusAt(slot.angleDeg);
+  // Start right against the real measured dark bark crag so branches look genuinely attached!
+  let start = polar(slot.angleDeg, realBarkR + 11);
+  let anchorDeg = slot.angleDeg;
+  let anchorRadius = realBarkR;
 
   if (slot.forkFrom && computedCurves[slot.forkFrom.slotIdx]) {
     const parent = computedCurves[slot.forkFrom.slotIdx]!;
     const pt = cubicPoint(parent.p0, parent.p1, parent.p2, parent.p3, slot.forkFrom.t);
     start = { x: pt.x + slot.forkFrom.offsetX, y: pt.y + slot.forkFrom.offsetY };
+    // Fork rides the parent bough's bark anchor radius/angle cleanly!
+    const parentRoot = parent.p0;
+    anchorDeg = (Math.atan2(parentRoot.y - CENTER_Y, parentRoot.x - CENTER_X) * 180) / Math.PI;
+    anchorRadius = Math.hypot(parentRoot.x - CENTER_X, parentRoot.y - CENTER_Y);
   }
 
   const rad = (slot.angleDeg * Math.PI) / 180;
-  const endX = start.x + Math.cos(rad) * slot.length * 0.92;
-  const endY = start.y + Math.sin(rad) * slot.length * 0.52 + slot.bendY;
+  const endX = start.x + Math.cos(rad) * slot.length * 0.9;
+  const endY = start.y + Math.sin(rad) * slot.length * 0.48 + slot.bendY;
 
   const p3: Vec2 = {
     x:
       slot.side === 'left'
-        ? Math.max(-545, Math.min(-165, endX))
-        : Math.min(1545, Math.max(1165, endX)),
+        ? Math.max(-505, Math.min(-110, endX))
+        : Math.min(1505, Math.max(1110, endX)),
     y: Math.max(145, Math.min(860, endY)),
   };
 
@@ -162,17 +210,25 @@ function buildCurveForSlot(
   };
   const p2: Vec2 = {
     x: start.x + dx * 0.72,
-    y: start.y + dy * 0.78 + slot.sWave * 0.65 * dir,
+    y: start.y + dy * 0.78 + slot.sWave * 0.6 * dir,
   };
 
-  return { p0: start, p1, p2, p3 };
+  return {
+    p0: start,
+    p1,
+    p2,
+    p3,
+    anchorX: start.x,
+    anchorY: start.y,
+    anchorDeg,
+    anchorRadius,
+  };
 }
 
 /**
- * Pure typographic branching layout: zero drawn root lines, zero rigid
- * vertical/horizontal rows. Letters themselves taper, curve diagonally, sway
- * organically, and fork off neighboring titles like growing tree branches.
- * Strictly capped at MAX_BRANCH_BOOKS so the canopy never overcrowds.
+ * Pure typographic organic branches hugged closely against the real bark contour
+ * of tree-ring.webp. Each branch carries its exact bark attachment anchor &
+ * spring physics parameters so it moves organically with the breathing log.
  */
 export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
   const validBooks = books.filter((b) => b.title.trim().length > 0);
@@ -180,51 +236,50 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
     .sort((a, b) => b.title.length - a.title.length)
     .slice(0, MAX_BRANCH_BOOKS);
 
-  // Diagonal, non-horizontal, non-vertical branch slots (max 4 per side = 8 total)
-  // Secondary forks branch AWAY from their parent curves into clear Y-forks with zero collision.
+  // Pull primary slots closer to the real measured bark edge; Y-forks sprout cleanly outward
   const rightSlots: BranchSlot[] = [
-    { side: 'right', angleDeg: 334, length: 455, bendY: -74, sWave: 46, depth: 0 },
-    { side: 'right', angleDeg: 26, length: 400, bendY: 72, sWave: -42, depth: 0 },
+    { side: 'right', angleDeg: 334, length: 410, bendY: -64, sWave: 40, depth: 0 },
+    { side: 'right', angleDeg: 26, length: 355, bendY: 62, sWave: -38, depth: 0 },
     {
       side: 'right',
-      angleDeg: 16,
-      length: 270,
-      bendY: 42,
-      sWave: -32,
+      angleDeg: 14,
+      length: 235,
+      bendY: 34,
+      sWave: -26,
       depth: 1,
-      forkFrom: { slotIdx: 0, t: 0.32, offsetX: 16, offsetY: 66 },
+      forkFrom: { slotIdx: 0, t: 0.28, offsetX: 12, offsetY: 56 },
     },
     {
       side: 'right',
       angleDeg: 344,
-      length: 250,
-      bendY: -36,
-      sWave: 30,
+      length: 225,
+      bendY: -32,
+      sWave: 24,
       depth: 1,
-      forkFrom: { slotIdx: 1, t: 0.32, offsetX: 18, offsetY: -66 },
+      forkFrom: { slotIdx: 1, t: 0.28, offsetX: 14, offsetY: -56 },
     },
   ];
 
   const leftSlots: BranchSlot[] = [
-    { side: 'left', angleDeg: 204, length: 445, bendY: -72, sWave: 46, depth: 0 },
-    { side: 'left', angleDeg: 154, length: 395, bendY: 70, sWave: -42, depth: 0 },
+    { side: 'left', angleDeg: 204, length: 395, bendY: -62, sWave: 40, depth: 0 },
+    { side: 'left', angleDeg: 154, length: 350, bendY: 60, sWave: -38, depth: 0 },
     {
       side: 'left',
-      angleDeg: 164,
-      length: 260,
-      bendY: 46,
-      sWave: 30,
+      angleDeg: 166,
+      length: 230,
+      bendY: 38,
+      sWave: 26,
       depth: 1,
-      forkFrom: { slotIdx: 0, t: 0.32, offsetX: -16, offsetY: 66 },
+      forkFrom: { slotIdx: 0, t: 0.28, offsetX: -12, offsetY: 56 },
     },
     {
       side: 'left',
       angleDeg: 196,
-      length: 250,
-      bendY: -36,
-      sWave: -28,
+      length: 220,
+      bendY: -32,
+      sWave: -24,
       depth: 1,
-      forkFrom: { slotIdx: 1, t: 0.32, offsetX: -18, offsetY: -66 },
+      forkFrom: { slotIdx: 1, t: 0.28, offsetX: -14, offsetY: -56 },
     },
   ];
 
@@ -258,9 +313,8 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
       const label = book.title.trim();
       const chars = [...label];
 
-      // Compute natural proportional widths (narrower for i/l/t/space, wider for m/w/caps)
       const weights = chars.map((ch) => {
-        if (ch === ' ') return 0.56;
+        if (ch === ' ') return 0.54;
         if (/[iljtfr.,'!-]/i.test(ch)) return 0.58;
         if (/[MWmw]/.test(ch)) return 1.32;
         if (/[A-Z]/.test(ch)) return 1.12;
@@ -268,9 +322,9 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
       });
       const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
 
-      // Fit cleanly along 88% of curved span with slight breathing margin
-      const usableLen = totalLen * 0.88;
-      const startPad = side === 'right' ? totalLen * 0.04 : totalLen * 0.08;
+      // Right side starts right at the bark (2%); left side ends right at the bark (98%)
+      const usableLen = totalLen * 0.92;
+      const startPad = side === 'right' ? totalLen * 0.02 : totalLen * 0.06;
       const stepUnit = usableLen / weightSum;
       const baseFont = Math.max(20, Math.min(31, stepUnit * 1.48));
 
@@ -291,21 +345,18 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
         if (angleDeg > 90) angleDeg -= 180;
         if (angleDeg < -90) angleDeg += 180;
 
-        // barkProximity = 1 near bark root (thicker/larger), 0 at outer twig tip (slender/delicate)
         const barkProximity = side === 'right' ? 1 - t : t;
         const seed = (book.bookId ?? i + 1) * 97 + ci * 31;
 
-        // Gentle organic perpendicular drift + micro tilt so letters feel naturally branched, not ruled
         const tanLen = Math.hypot(tan.x, tan.y) || 1;
         const nx = -tan.y / tanLen;
         const ny = tan.x / tanLen;
-        const waveOffset =
-          Math.sin(ci * 0.85 + i * 1.7) * 5.2 + seededUnit(seed) * 3.1;
-        const microRot = seededUnit(seed + 19) * 8.5 + Math.cos(ci * 0.9) * 4.5;
+        const waveOffset = Math.sin(ci * 0.85 + i * 1.7) * 4.6 + seededUnit(seed) * 2.8;
+        const microRot = seededUnit(seed + 19) * 7.5 + Math.cos(ci * 0.9) * 4.0;
 
-        const fontSize = Math.round((baseFont * (0.82 + barkProximity * 0.36)) * 10) / 10;
-        const fontWeight = barkProximity > 0.62 ? 700 : barkProximity > 0.3 ? 600 : 500;
-        const opacity = Math.round((0.76 + barkProximity * 0.24) * 100) / 100;
+        const fontSize = Math.round(baseFont * (0.82 + barkProximity * 0.36) * 10) / 10;
+        const fontWeight = barkProximity > 0.6 ? 700 : barkProximity > 0.28 ? 600 : 500;
+        const opacity = Math.round((0.78 + barkProximity * 0.22) * 100) / 100;
 
         glyphs.push({
           key: `g-${book.bookId ?? i}-${ci}`,
@@ -322,6 +373,12 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
       const color = BRANCH_COLORS[colorIdx % BRANCH_COLORS.length];
       colorIdx++;
 
+      // Primary limbs are stiffer & heavier; forked twigs trail slightly with looser whip
+      const stiffness = slot.depth === 0 ? 54 + (i % 2) * 10 : 38 + (i % 2) * 8;
+      const damping = slot.depth === 0 ? 7.4 : 5.4;
+      const isUpper = slot.angleDeg > 180 && slot.angleDeg < 360;
+      const swaySign = side === 'right' ? (isUpper ? -1 : 1) : isUpper ? 1 : -1;
+
       items.push({
         bookId: book.bookId ?? colorIdx,
         book,
@@ -330,6 +387,13 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
         color,
         fontStyle: i % 2 === 1 ? 'italic' : 'normal',
         depth: slot.depth,
+        anchorX: curve.anchorX,
+        anchorY: curve.anchorY,
+        anchorDeg: curve.anchorDeg,
+        anchorRadius: curve.anchorRadius,
+        stiffness,
+        damping,
+        swaySign,
         glyphs,
       });
     }

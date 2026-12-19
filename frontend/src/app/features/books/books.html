@@ -112,7 +112,7 @@
             </dl>
             <div class="record-actions">
               <button (click)="editBook(book)">Edit</button>
-              <button class="delete-button" (click)="deleteBook(book.bookId)">Remove</button>
+              <button class="delete-button" (click)="requestDelete(book)">Remove</button>
             </div>
           </article>
         } @empty {
@@ -124,7 +124,13 @@
 
   @if (showForm) {
     <div class="form-overlay" (click)="onOverlayClick($event)">
-      <section class="book-form" role="dialog" aria-modal="true" aria-labelledby="book-form-title">
+      <section
+        #dialogPanel
+        class="book-form"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="book-form-title"
+      >
         <div class="form-heading">
           <div>
             <p class="workspace-kicker">Catalogue record</p>
@@ -136,7 +142,12 @@
         </div>
         <form #bookForm="ngForm" (ngSubmit)="saveBook()">
           <label
-            >Book title<input type="text" name="title" [(ngModel)]="formBook.title" required
+            >Book title<input
+              #titleInput
+              type="text"
+              name="title"
+              [(ngModel)]="formBook.title"
+              required
           /></label>
           <label
             >Author<input type="text" name="authorName" [(ngModel)]="formBook.authorName" required
@@ -181,6 +192,64 @@
             </button>
           </div>
         </form>
+      </section>
+    </div>
+  }
+
+  @if (pendingDeleteBook; as target) {
+    <div class="form-overlay" (click)="onConfirmOverlayClick($event)">
+      <section
+        class="book-form confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-confirm-title"
+      >
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">Catalogue record</p>
+            <h2 id="delete-confirm-title">Remove book?</h2>
+          </div>
+          <button class="close-button" aria-label="Cancel removal" (click)="cancelDelete()">×</button>
+        </div>
+        <p class="dialog-copy">
+          Remove <em>{{ target.title }}</em> by {{ target.authorName }} from the catalogue?
+        </p>
+        <div class="form-actions">
+          <button
+            #confirmCancelBtn
+            type="button"
+            class="cancel-button"
+            (click)="cancelDelete()"
+          >
+            Cancel
+          </button>
+          <button type="button" class="danger-button" (click)="confirmDelete()">
+            Remove book
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+
+  @if (noticeMessage; as msg) {
+    <div class="form-overlay" (click)="onNoticeOverlayClick($event)">
+      <section
+        class="book-form confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="notice-dialog-title"
+      >
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">Cannot remove</p>
+            <h2 id="notice-dialog-title">Book is referenced</h2>
+          </div>
+          <button class="close-button" aria-label="Dismiss notice" (click)="dismissNotice()">×</button>
+        </div>
+        <p class="dialog-copy">{{ msg }}</p>
+        <div class="form-actions">
+          <button type="button" class="save-button" (click)="dismissNotice()">Understood</button>
+        </div>
       </section>
     </div>
   }

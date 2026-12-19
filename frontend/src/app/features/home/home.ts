@@ -5,6 +5,9 @@ import {
   HostListener,
   OnDestroy,
   OnInit,
+  QueryList,
+  ViewChild,
+  ViewChildren,
   inject,
   signal,
 } from '@angular/core';
@@ -14,6 +17,17 @@ import { Book } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
 import { BranchLayoutResult, MAX_BRANCH_BOOKS, buildBookBranchLayout } from './book-branch-layout';
 import { TreeRingCanvas } from './tree-ring-canvas';
+
+interface SpringState {
+  angle: number;
+  vel: number;
+}
+
+/** Real bark attachment of crown-leaf.webp stem base (deg=260°, tucked ~4px behind bark crag) */
+const LEAF_ANCHOR_X = 419.1;
+const LEAF_ANCHOR_Y = 46.3;
+const LEAF_ANCHOR_RAD = (260 * Math.PI) / 180;
+const LEAF_ANCHOR_R = 464.9;
 
 @Component({
   selector: 'app-library-home',
@@ -28,8 +42,10 @@ export class LibraryHome implements OnInit, OnDestroy {
   private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly transition = inject(RingTransitionService);
 
+  @ViewChild('crownLeafGroup') crownLeafRef?: ElementRef<SVGGElement>;
+  @ViewChildren('branchGroup') branchRefs?: QueryList<ElementRef<SVGGElement>>;
+
   readonly hoveredBook = signal<Book | null>(null);
-  readonly hoveredCollection = signal(false);
   readonly scrollProgress = signal(0);
 
   private lastKey = '';
@@ -42,9 +58,20 @@ export class LibraryHome implements OnInit, OnDestroy {
   };
   private touchLastY: number | null = null;
 
+  // Demand-driven spring physics state (matches TreeRingCanvas barkBreath equation 1:1)
+  private rafId = 0;
+  private lastFrameMs = 0;
+  private smoothScroll = 0;
+  private prevBarkScale = 1;
+  private leafSpring: SpringState = { angle: 0, vel: 0 };
+  private leafTargetAngle = 0;
+  private branchSprings = new Map<number, SpringState>();
+  private destroyed = false;
+
   private readonly onWheelBound = (event: WheelEvent) => {
     event.preventDefault();
     this.scrollProgress.update((v) => v + event.deltaY * 0.0028);
+    this.schedulePhysics();
   };
 
   private readonly onTouchStartBound = (event: TouchEvent) => {
@@ -59,6 +86,7 @@ export class LibraryHome implements OnInit, OnDestroy {
       const dy = this.touchLastY - y;
       this.touchLastY = y;
       this.scrollProgress.update((v) => v + dy * 0.0055);
+      this.schedulePhysics();
       event.preventDefault();
     }
   };
@@ -76,8 +104,13 @@ export class LibraryHome implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
     this.hoveredBook.set(null);
-    this.hoveredCollection.set(false);
+    this.branchSprings.clear();
     const el = this.hostRef.nativeElement;
     window.removeEventListener('wheel', this.onWheelBound);
     el.removeEventListener('touchstart', this.onTouchStartBound);
@@ -89,8 +122,10 @@ export class LibraryHome implements OnInit, OnDestroy {
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
       this.scrollProgress.update((v) => v + (event.key === 'ArrowDown' ? 0.35 : 0.9));
+      this.schedulePhysics();
     } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
       this.scrollProgress.update((v) => v - (event.key === 'ArrowUp' ? 0.35 : 0.9));
+      this.schedulePhysics();
     }
   }
 
@@ -103,7 +138,16 @@ export class LibraryHome implements OnInit, OnDestroy {
     return this.cachedLayout;
   }
 
+  onCollectionHover(active: boolean): void {
+    this.leafTargetAngle = active ? -2.8 : 0;
+    this.leafSpring.vel += active ? -16 : 9;
+    this.schedulePhysics();
+  }
+
   openCatalogue(event: MouseEvent): void {
+    // Crisp organic spring whip when THE COLLECTION is clicked
+    this.leafSpring.vel -= 34;
+    this.schedulePhysics();
     this.transition.navigate('/books', event);
   }
 
@@ -111,4 +155,89 @@ export class LibraryHome implements OnInit, OnDestroy {
     const q = encodeURIComponent(book.title);
     this.transition.navigate(`/books?search=${q}`, event);
   }
+
+  private schedulePhysics(): void {
+    if (this.rafId || this.destroyed || typeof requestAnimationFrame === 'undefined') return;
+    this.lastFrameMs = performance.now();
+    this.rafId = requestAnimationFrame(this.stepPhysics);
+  }
+
+  private readonly stepPhysics = (now: number) => {
+    this.rafId = 0;
+    if (this.destroyed) return;
+
+    const dt = Math.min(0.05, Math.max(0.004, (now - this.lastFrameMs) / 1000));
+    this.lastFrameMs = now;
+
+    // Match TreeRingCanvas damping & exact barkBreath formula so attachments stay physically glued
+    const targetScroll = this.scrollProgress();
+    this.smoothScroll += (targetScroll - this.smoothScroll) * 0.14;
+    const barkScale = 1 + 0.028 * Math.sin(this.smoothScroll * 0.85);
+    const barkDelta = barkScale - 1;
+    const barkVel = (barkScale - this.prevBarkScale) / dt;
+    this.prevBarkScale = barkScale;
+
+    let stillActive = Math.abs(targetScroll - this.smoothScroll) > 0.0005;
+
+    // 1. Crown leaf damped harmonic spring driven by trunk expansion/contraction + hover/click impulses
+    const leafK = 74;
+    const leafC = 6.2;
+    const leafForce =
+      leafK * (this.leafTargetAngle - this.leafSpring.angle) -
+      leafC * this.leafSpring.vel +
+      barkVel * 140;
+    this.leafSpring.vel += leafForce * dt;
+    this.leafSpring.angle += this.leafSpring.vel * dt;
+
+    if (
+      Math.abs(this.leafSpring.angle - this.leafTargetAngle) > 0.015 ||
+      Math.abs(this.leafSpring.vel) > 0.04
+    ) {
+      stillActive = true;
+    }
+
+    const leafEl = this.crownLeafRef?.nativeElement;
+    if (leafEl) {
+      const ltx = Math.cos(LEAF_ANCHOR_RAD) * (barkDelta * LEAF_ANCHOR_R);
+      const lty = Math.sin(LEAF_ANCHOR_RAD) * (barkDelta * LEAF_ANCHOR_R);
+      leafEl.setAttribute(
+        'transform',
+        `translate(${ltx.toFixed(2)} ${lty.toFixed(2)}) rotate(${this.leafSpring.angle.toFixed(2)} ${LEAF_ANCHOR_X} ${LEAF_ANCHOR_Y})`,
+      );
+    }
+
+    // 2. Per-branch damped spring flex around each branch's exact real bark attachment point
+    const refs = this.branchRefs?.toArray() ?? [];
+    const branchItems = this.branches.items;
+    for (let i = 0; i < refs.length; i++) {
+      const item = branchItems[i];
+      if (!item) continue;
+      let st = this.branchSprings.get(item.bookId);
+      if (!st) {
+        st = { angle: 0, vel: 0 };
+        this.branchSprings.set(item.bookId, st);
+      }
+
+      const torque = barkVel * 115 * item.swaySign;
+      const force = item.stiffness * -st.angle - item.damping * st.vel + torque;
+      st.vel += force * dt;
+      st.angle += st.vel * dt;
+
+      if (Math.abs(st.angle) > 0.012 || Math.abs(st.vel) > 0.035) {
+        stillActive = true;
+      }
+
+      const rad = (item.anchorDeg * Math.PI) / 180;
+      const tx = Math.cos(rad) * (barkDelta * item.anchorRadius);
+      const ty = Math.sin(rad) * (barkDelta * item.anchorRadius);
+      refs[i].nativeElement.setAttribute(
+        'transform',
+        `translate(${tx.toFixed(2)} ${ty.toFixed(2)}) rotate(${st.angle.toFixed(2)} ${item.anchorX.toFixed(1)} ${item.anchorY.toFixed(1)})`,
+      );
+    }
+
+    if (stillActive) {
+      this.rafId = requestAnimationFrame(this.stepPhysics);
+    }
+  };
 }

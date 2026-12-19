@@ -24,94 +24,70 @@
         />
       </defs>
 
-      <!-- Small hand-inked botanical leaf sprouting from top bark crest, curved gently along THE COLLECTION arc -->
-      <g class="crown-leaf" [class.is-swaying]="hoveredCollection()" aria-hidden="true">
-        <path
-          class="leaf-stem"
-          d="M 484 18 C 483 -6, 492 -22, 514 -31"
-          fill="none"
-          stroke="#19453b"
-          stroke-width="2.1"
-          stroke-linecap="round"
-        />
-        <path
-          class="leaf-blade"
-          d="M 498 -22 C 516 -46, 558 -52, 588 -39 C 562 -17, 526 -11, 498 -22 Z"
-          fill="#205448"
-          fill-opacity="0.86"
-          stroke="#0f332c"
-          stroke-width="1.35"
-          stroke-linejoin="round"
-        />
-        <!-- Central curved midrib matching the shallow arc of THE COLLECTION -->
-        <path
-          d="M 498 -22 C 527 -33, 558 -38, 586 -39"
-          fill="none"
-          stroke="#a9bda9"
-          stroke-opacity="0.58"
-          stroke-width="1.15"
-          stroke-linecap="round"
-        />
-        <!-- Delicate slanted side veins -->
-        <path
-          d="M 520 -29 L 531 -39 M 538 -34 L 551 -42 M 526 -26 L 537 -21 M 546 -32 L 558 -26"
-          fill="none"
-          stroke="#a9bda9"
-          stroke-opacity="0.42"
-          stroke-width="0.9"
-          stroke-linecap="round"
+      <!-- Realistic archival botanical woodcut leaf attached into the real top bark edge (deg=260°, 419, 46),
+           driven smoothly by damped spring physics reacting to trunk breathing, hover & click -->
+      <g #crownLeafGroup class="crown-leaf" aria-hidden="true">
+        <image
+          href="/assets/crown-leaf.webp"
+          x="415"
+          y="-92"
+          width="480"
+          height="152.7"
+          preserveAspectRatio="xMidYMid meet"
         />
       </g>
 
-      <!-- Pure typographic organic branches (capped at 8 books, zero drawn root lines) -->
+      <!-- Pure typographic organic branches glued to real bark contour with coupled spring physics -->
       <g class="branch-canopy" aria-label="Books branching from the catalogue">
         @for (item of branches.items; track item.bookId) {
-          <a
-            class="branch-book"
-            [class.is-highlighted]="hoveredBook()?.bookId === item.bookId"
-            [class.is-dimmed]="hoveredBook() !== null && hoveredBook()?.bookId !== item.bookId"
-            [routerLink]="['/books']"
-            [queryParams]="{ search: item.book.title }"
-            [attr.aria-label]="item.book.title + ' by ' + item.book.authorName"
-            (click)="openBook(item.book, $event)"
-            (mouseenter)="hoveredBook.set(item.book)"
-            (mouseleave)="hoveredBook.set(null)"
-            (focus)="hoveredBook.set(item.book)"
-            (blur)="hoveredBook.set(null)"
-          >
-            @for (glyph of item.glyphs; track glyph.key) {
-              <text
-                class="branch-letter"
-                [attr.x]="glyph.x"
-                [attr.y]="glyph.y"
-                [attr.fill]="item.color"
-                [attr.font-size]="glyph.fontSize"
-                [attr.font-weight]="glyph.fontWeight"
-                [attr.font-style]="item.fontStyle"
-                [attr.opacity]="glyph.opacity"
-                [attr.transform]="
-                  'rotate(' + glyph.rotation + ' ' + glyph.x + ' ' + glyph.y + ')'
-                "
-                text-anchor="middle"
-                dominant-baseline="central"
-              >
-                {{ glyph.char }}
-              </text>
-            }
-          </a>
+          <g #branchGroup class="branch-physics-group" [attr.data-book-id]="item.bookId">
+            <a
+              class="branch-book"
+              [class.is-highlighted]="hoveredBook()?.bookId === item.bookId"
+              [class.is-dimmed]="hoveredBook() !== null && hoveredBook()?.bookId !== item.bookId"
+              [routerLink]="['/books']"
+              [queryParams]="{ search: item.book.title }"
+              [attr.aria-label]="item.book.title + ' by ' + item.book.authorName"
+              (click)="openBook(item.book, $event)"
+              (mouseenter)="hoveredBook.set(item.book)"
+              (mouseleave)="hoveredBook.set(null)"
+              (focus)="hoveredBook.set(item.book)"
+              (blur)="hoveredBook.set(null)"
+            >
+              @for (glyph of item.glyphs; track glyph.key) {
+                <text
+                  class="branch-letter"
+                  [attr.x]="glyph.x"
+                  [attr.y]="glyph.y"
+                  [attr.fill]="item.color"
+                  [attr.font-size]="glyph.fontSize"
+                  [attr.font-weight]="glyph.fontWeight"
+                  [attr.font-style]="item.fontStyle"
+                  [attr.opacity]="glyph.opacity"
+                  [attr.transform]="
+                    'rotate(' + glyph.rotation + ' ' + glyph.x + ' ' + glyph.y + ')'
+                  "
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                >
+                  {{ glyph.char }}
+                </text>
+              }
+            </a>
+          </g>
         }
       </g>
 
-      <!-- Bigger, thicker, less-curved top button zooming into the center pith to open /books -->
+      <!-- Rendered ON TOP of the translucent etched leaf so COLLECTION stays razor sharp -->
       <a
         class="collection-arc-link"
         routerLink="/books"
         aria-label="The Collection — open book catalogue"
         (click)="openCatalogue($event)"
-        (mouseenter)="hoveredCollection.set(true)"
-        (mouseleave)="hoveredCollection.set(false)"
-        (focus)="hoveredCollection.set(true)"
-        (blur)="hoveredCollection.set(false)"
+        (mouseenter)="onCollectionHover(true)"
+        (mouseleave)="onCollectionHover(false)"
+        (focus)="onCollectionHover(true)"
+        (blur)="onCollectionHover(false)"
       >
         <text class="collection-arc-text">
           <textPath href="#collection-arc" startOffset="50%" text-anchor="middle">
@@ -120,7 +96,6 @@
         </text>
       </a>
 
-      <!-- Slightly less curved, slightly larger inner title inside the lower wood rings -->
       <text class="library-arc-text" aria-hidden="true">
         <textPath href="#library-arc" startOffset="50%" text-anchor="middle">
           LIBRARY

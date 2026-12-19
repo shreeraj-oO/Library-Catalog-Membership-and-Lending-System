@@ -113,7 +113,7 @@ export class Records {
 
   private refreshRowsIfNeeded(): void {
     const kind = this.kind;
-    const key = `${kind}:${this.store.books.length}:${this.store.copies.length}:${this.store.members.length}:${this.store.loans.length}:${this.store.reservations.length}`;
+    const key = `${kind}:${this.store.version()}:${this.store.books.length}:${this.store.copies.length}:${this.store.members.length}:${this.store.loans.length}:${this.store.reservations.length}`;
     if (key === this.lastRowsKey) return;
     this.lastRowsKey = key;
 
@@ -338,7 +338,7 @@ export class Records {
   }
 
   private copyTitle(id: number): string {
-    const copy = this.store.copies.find((item) => item.copyId === id);
+    const copy = this.store.copyById(id);
     return copy ? this.store.bookTitle(copy.bookId) : this.store.copyName(id);
   }
 

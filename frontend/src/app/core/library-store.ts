@@ -1,9 +1,12 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { Book, BookCopy, Loan, Member, Reservation } from './models/library.models';
 
 /** Shared in-memory records for the frontend's sample workspace. */
 @Injectable({ providedIn: 'root' })
 export class LibraryStore {
+  /** Bumped on every mutation so memoized views refresh cleanly even when lengths match. */
+  readonly version = signal(0);
+
   books: Book[] = [
     {
       bookId: 1,
@@ -150,16 +153,62 @@ export class LibraryStore {
     },
   ];
 
+  private bookIndex = new Map<number, Book>();
+  private memberIndex = new Map<number, Member>();
+  private copyIndex = new Map<number, BookCopy>();
+  private indexedBooksRef: Book[] | null = null;
+  private indexedMembersRef: Member[] | null = null;
+  private indexedCopiesRef: BookCopy[] | null = null;
+
+  constructor() {
+    this.rebuildIndexesIfNeeded();
+  }
+
+  private rebuildIndexesIfNeeded(): void {
+    if (this.indexedBooksRef !== this.books) {
+      this.bookIndex = new Map(
+        this.books
+          .filter((b): b is Book & { bookId: number } => b.bookId !== undefined)
+          .map((b) => [b.bookId, b]),
+      );
+      this.indexedBooksRef = this.books;
+    }
+    if (this.indexedMembersRef !== this.members) {
+      this.memberIndex = new Map(
+        this.members
+          .filter((m): m is Member & { memberId: number } => m.memberId !== undefined)
+          .map((m) => [m.memberId, m]),
+      );
+      this.indexedMembersRef = this.members;
+    }
+    if (this.indexedCopiesRef !== this.copies) {
+      this.copyIndex = new Map(
+        this.copies
+          .filter((c): c is BookCopy & { copyId: number } => c.copyId !== undefined)
+          .map((c) => [c.copyId, c]),
+      );
+      this.indexedCopiesRef = this.copies;
+    }
+  }
+
   bookTitle(id: number): string {
-    return this.books.find((book) => book.bookId === id)?.title ?? `Book #${id}`;
+    this.rebuildIndexesIfNeeded();
+    return this.bookIndex.get(id)?.title ?? `Book #${id}`;
   }
 
   memberName(id: number): string {
-    return this.members.find((member) => member.memberId === id)?.fullName ?? `Member #${id}`;
+    this.rebuildIndexesIfNeeded();
+    return this.memberIndex.get(id)?.fullName ?? `Member #${id}`;
   }
 
   copyName(id: number): string {
-    return this.copies.find((copy) => copy.copyId === id)?.accessionNumber ?? `Copy #${id}`;
+    this.rebuildIndexesIfNeeded();
+    return this.copyIndex.get(id)?.accessionNumber ?? `Copy #${id}`;
+  }
+
+  copyById(id: number): BookCopy | undefined {
+    this.rebuildIndexesIfNeeded();
+    return this.copyIndex.get(id);
   }
 
   saveBook(book: Book): void {
@@ -167,10 +216,12 @@ export class LibraryStore {
       this.books = this.books.map((existing) =>
         existing.bookId === book.bookId ? { ...book } : existing,
       );
-      return;
+    } else {
+      const bookId = Math.max(0, ...this.books.map((existing) => existing.bookId ?? 0)) + 1;
+      this.books = [...this.books, { ...book, bookId }];
     }
-    const bookId = Math.max(0, ...this.books.map((existing) => existing.bookId ?? 0)) + 1;
-    this.books = [...this.books, { ...book, bookId }];
+    this.rebuildIndexesIfNeeded();
+    this.version.update((v) => v + 1);
   }
 
   removeBook(id: number): boolean {
@@ -181,6 +232,8 @@ export class LibraryStore {
       return false;
     }
     this.books = this.books.filter((book) => book.bookId !== id);
+    this.rebuildIndexesIfNeeded();
+    this.version.update((v) => v + 1);
     return true;
   }
 }
