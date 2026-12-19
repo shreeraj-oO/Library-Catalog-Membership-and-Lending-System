@@ -1,4 +1,5 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
@@ -15,7 +16,12 @@ import { RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library-store';
 import { Book } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
-import { BranchLayoutResult, MAX_BRANCH_BOOKS, buildBookBranchLayout } from './book-branch-layout';
+import {
+  BranchLayoutResult,
+  MAX_BRANCH_BOOKS,
+  ViewportWallBounds,
+  buildBookBranchLayout,
+} from './book-branch-layout';
 import { TreeRingCanvas } from './tree-ring-canvas';
 
 interface SpringState {
@@ -37,16 +43,24 @@ const LEAF_ANCHOR_R = 464.9;
   styleUrl: './home.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class LibraryHome implements OnInit, OnDestroy {
+export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   readonly store = inject(LibraryStore);
   private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly transition = inject(RingTransitionService);
 
+  @ViewChild('stageSection') stageSectionRef?: ElementRef<HTMLElement>;
+  @ViewChild('ringStage') ringStageRef?: ElementRef<HTMLElement>;
   @ViewChild('crownLeafGroup') crownLeafRef?: ElementRef<SVGGElement>;
   @ViewChildren('branchGroup') branchRefs?: QueryList<ElementRef<SVGGElement>>;
 
   readonly hoveredBook = signal<Book | null>(null);
   readonly scrollProgress = signal(0);
+  private readonly wallBounds = signal<ViewportWallBounds>({
+    minX: -540,
+    maxX: 1540,
+    minY: 50,
+    maxY: 960,
+  });
 
   private lastKey = '';
   private cachedLayout: BranchLayoutResult = {
@@ -57,6 +71,7 @@ export class LibraryHome implements OnInit, OnDestroy {
     maxBranches: MAX_BRANCH_BOOKS,
   };
   private touchLastY: number | null = null;
+  private resizeObserver: ResizeObserver | null = null;
 
   // Demand-driven spring physics state (matches TreeRingCanvas barkBreath equation 1:1)
   private rafId = 0;
@@ -103,8 +118,54 @@ export class LibraryHome implements OnInit, OnDestroy {
     el.addEventListener('touchend', this.onTouchEndBound, { passive: true });
   }
 
+  ngAfterViewInit(): void {
+    this.measureWalls();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.measureWalls());
+      const sec = this.stageSectionRef?.nativeElement;
+      const stage = this.ringStageRef?.nativeElement;
+      if (sec) this.resizeObserver.observe(sec);
+      if (stage) this.resizeObserver.observe(stage);
+    }
+  }
+
+  private measureWalls(): void {
+    const sec = this.stageSectionRef?.nativeElement;
+    const stage = this.ringStageRef?.nativeElement;
+    if (!sec || !stage) return;
+    const secRect = sec.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    if (stageRect.width < 10) return;
+
+    const pxPerUnit = stageRect.width / 1000;
+    const leftSpacePx = stageRect.left - secRect.left;
+    const rightSpacePx = secRect.right - stageRect.right;
+    const topSpacePx = stageRect.top - secRect.top;
+    const botSpacePx = secRect.bottom - stageRect.bottom;
+    const edgePadPx = 22;
+
+    const next: ViewportWallBounds = {
+      minX: Math.round(-(leftSpacePx - edgePadPx) / pxPerUnit),
+      maxX: Math.round(1000 + (rightSpacePx - edgePadPx) / pxPerUnit),
+      minY: Math.round(-(topSpacePx - 14) / pxPerUnit),
+      maxY: Math.round(1000 + (botSpacePx - 12) / pxPerUnit),
+    };
+
+    const prev = this.wallBounds();
+    if (
+      Math.abs(prev.minX - next.minX) >= 4 ||
+      Math.abs(prev.maxX - next.maxX) >= 4 ||
+      Math.abs(prev.minY - next.minY) >= 4 ||
+      Math.abs(prev.maxY - next.maxY) >= 4
+    ) {
+      this.wallBounds.set(next);
+    }
+  }
+
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
@@ -130,10 +191,12 @@ export class LibraryHome implements OnInit, OnDestroy {
   }
 
   get branches(): BranchLayoutResult {
-    const key = this.store.books.map((book) => `${book.bookId ?? ''}:${book.title}`).join('|');
+    const w = this.wallBounds();
+    const booksKey = this.store.books.map((book) => `${book.bookId ?? ''}:${book.title}`).join('|');
+    const key = `${booksKey}#${w.minX},${w.maxX},${w.minY},${w.maxY}`;
     if (key !== this.lastKey) {
       this.lastKey = key;
-      this.cachedLayout = buildBookBranchLayout(this.store.books);
+      this.cachedLayout = buildBookBranchLayout(this.store.books, w);
     }
     return this.cachedLayout;
   }

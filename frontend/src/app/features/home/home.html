@@ -1,7 +1,7 @@
-<section class="ring-stage-fixed" aria-labelledby="library-wordmark">
+  <section #stageSection class="ring-stage-fixed" aria-labelledby="library-wordmark">
   <h1 id="library-wordmark" class="sr-only">Library — The Collection</h1>
 
-  <div class="ring-stage">
+  <div #ringStage class="ring-stage">
     <app-tree-ring-canvas [scrollProgress]="scrollProgress()" />
 
     <svg
@@ -78,7 +78,7 @@
         }
       </g>
 
-      <!-- Rendered ON TOP of the translucent etched leaf so COLLECTION stays razor sharp -->
+      <!-- Rendered ON TOP of the translucent etched leaf; static curved hit-band eliminates hover cursor flicker -->
       <a
         class="collection-arc-link"
         routerLink="/books"
@@ -89,6 +89,10 @@
         (focus)="onCollectionHover(true)"
         (blur)="onCollectionHover(false)"
       >
+        <path
+          class="collection-hit-band"
+          d="M 34.2 -20.0 A 1362 1362 0 0 1 965.8 -20.0"
+        />
         <text class="collection-arc-text">
           <textPath href="#collection-arc" startOffset="50%" text-anchor="middle">
             THE COLLECTION

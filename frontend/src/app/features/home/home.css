@@ -21,7 +21,7 @@
 
 .ring-stage {
   position: relative;
-  width: clamp(300px, min(74svh, 48vw), 700px);
+  width: clamp(240px, min(72svh, 52vw), 700px);
   aspect-ratio: 1;
   flex-shrink: 0;
   user-select: none;
@@ -38,8 +38,18 @@
 
 .collection-arc-link {
   cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
   outline: none;
+}
+
+/* Fixed invisible curved hit band prevents cursor flicker from glyph-edge geometry shifts */
+.collection-hit-band {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 112px;
+  stroke-linecap: round;
+  pointer-events: stroke;
+  cursor: pointer;
 }
 
 .collection-arc-text {
@@ -48,18 +58,13 @@
   font-size: 98px;
   font-weight: 700;
   letter-spacing: 0.12em;
-  paint-order: stroke fill;
-  stroke: transparent;
-  stroke-width: 24px;
-  transition:
-    fill 220ms ease,
-    letter-spacing 260ms ease;
+  pointer-events: none;
+  transition: fill 220ms ease;
 }
 
 .collection-arc-link:hover .collection-arc-text,
 .collection-arc-link:focus-visible .collection-arc-text {
   fill: #1a665b;
-  letter-spacing: 0.14em;
 }
 
 /* Realistic archival copperplate leaf attached into the real bark edge (spring physics via TS) */
@@ -173,14 +178,21 @@
   color: var(--parchment-pine);
 }
 
-@media (max-width: 980px) {
+/* Keep live wall-bending branches active down to 540px; only fall back to list on narrow phones */
+@media (max-width: 1020px) {
+  .ring-stage {
+    width: clamp(240px, min(68svh, 54vw), 560px);
+  }
+}
+
+@media (max-width: 540px) {
   .ring-stage-fixed {
     padding-top: clamp(56px, 8svh, 80px);
     padding-bottom: 12px;
   }
 
   .ring-stage {
-    width: min(82vw, 56svh, 460px);
+    width: min(84vw, 345px);
   }
 
   .branch-canopy,
@@ -190,12 +202,6 @@
 
   .compact-catalogue-list {
     display: flex;
-  }
-}
-
-@media (max-width: 480px) {
-  .ring-stage {
-    width: min(86vw, 345px);
   }
 
   .collection-arc-text {

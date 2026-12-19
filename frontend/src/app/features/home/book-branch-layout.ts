@@ -19,16 +19,21 @@ export interface BranchItem {
   color: string;
   fontStyle: 'normal' | 'italic';
   depth: number;
-  /** Exact real bark attachment anchor in 1000x1000 SVG space */
   anchorX: number;
   anchorY: number;
   anchorDeg: number;
   anchorRadius: number;
-  /** Natural spring physics constants (primary boughs stiffer, forks lighter) */
   stiffness: number;
   damping: number;
   swaySign: number;
   glyphs: BranchGlyph[];
+}
+
+export interface ViewportWallBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
 }
 
 export interface BranchLayoutResult {
@@ -44,6 +49,13 @@ export const MAX_BRANCH_BOOKS = 8;
 
 const CENTER_X = 500;
 const CENTER_Y = 500;
+
+const DEFAULT_WALLS: ViewportWallBounds = {
+  minX: -540,
+  maxX: 1540,
+  minY: 50,
+  maxY: 960,
+};
 
 /** Real measured outer bark radii of tree-ring.webp (1000x1000 space) */
 function barkRadiusAt(deg: number): number {
@@ -74,7 +86,6 @@ function barkRadiusAt(deg: number): number {
   return best[1];
 }
 
-/** Cohesive dark cyan-green / spruce / fjord-teal ink range (distinct shade per book) */
 const BRANCH_COLORS = [
   '#0a302b', // abyssal spruce
   '#195a50', // pine cyan
@@ -114,20 +125,6 @@ function cubicPoint(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
   };
 }
 
-function cubicTangent(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
-  const u = 1 - t;
-  return {
-    x:
-      3 * u * u * (p1.x - p0.x) +
-      6 * u * t * (p2.x - p1.x) +
-      3 * t * t * (p3.x - p2.x),
-    y:
-      3 * u * u * (p1.y - p0.y) +
-      6 * u * t * (p2.y - p1.y) +
-      3 * t * t * (p3.y - p2.y),
-  };
-}
-
 function sampleArcTable(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, steps = 64): number[] {
   const table = [0];
   let prev = p0;
@@ -160,6 +157,62 @@ function seededUnit(seed: number): number {
   return (x - Math.floor(x)) * 2 - 1;
 }
 
+/**
+ * Elastic boundary deflection: when a branch approaches or crosses the live
+ * browser side edge (minX/maxX), it smoothly bows via a hyperbolic curve and
+ * bends upward (upper boughs) or downward (lower boughs) along the wall while
+ * conserving arc-length spacing so letters never clip or pile up.
+ */
+function deflectAlongWalls(
+  pt: Vec2,
+  side: 'left' | 'right',
+  isUpper: boolean,
+  walls: ViewportWallBounds,
+): Vec2 {
+  const dir = side === 'right' ? 1 : -1;
+  const bendDirY = isUpper ? -1 : 1;
+  const softX = Math.max(36, Math.min(76, (walls.maxX - walls.minX) * 0.045));
+  const softY = 50;
+
+  let x = pt.x;
+  let y = pt.y;
+
+  if (side === 'right' && x > walls.maxX - softX) {
+    const startX = walls.maxX - softX;
+    const pen = x - startX;
+    const bentX = startX + softX * Math.tanh(pen / (softX * 1.12));
+    const lost = x - bentX;
+    x = bentX;
+    y += bendDirY * lost * 1.02;
+  } else if (side === 'left' && x < walls.minX + softX) {
+    const startX = walls.minX + softX;
+    const pen = startX - x;
+    const bentX = startX - softX * Math.tanh(pen / (softX * 1.12));
+    const lost = bentX - x;
+    x = bentX;
+    y += bendDirY * lost * 1.02;
+  }
+
+  // Secondary top/bottom rim bow if a verticalized branch reaches the top/bottom edge
+  if (y < walls.minY + softY) {
+    const startY = walls.minY + softY;
+    const pen = startY - y;
+    const bentY = startY - softY * Math.tanh(pen / (softY * 1.15));
+    const lost = bentY - y;
+    y = bentY;
+    x -= dir * lost * 0.85;
+  } else if (y > walls.maxY - softY) {
+    const startY = walls.maxY - softY;
+    const pen = y - startY;
+    const bentY = startY + softY * Math.tanh(pen / (softY * 1.15));
+    const lost = y - bentY;
+    y = bentY;
+    x -= dir * lost * 0.85;
+  }
+
+  return { x, y };
+}
+
 function buildCurveForSlot(
   slot: BranchSlot,
   computedCurves: ({ p0: Vec2; p1: Vec2; p2: Vec2; p3: Vec2 } | null)[],
@@ -175,7 +228,6 @@ function buildCurveForSlot(
 } {
   const dir = slot.side === 'right' ? 1 : -1;
   const realBarkR = barkRadiusAt(slot.angleDeg);
-  // Start right against the real measured dark bark crag so branches look genuinely attached!
   let start = polar(slot.angleDeg, realBarkR + 11);
   let anchorDeg = slot.angleDeg;
   let anchorRadius = realBarkR;
@@ -184,7 +236,6 @@ function buildCurveForSlot(
     const parent = computedCurves[slot.forkFrom.slotIdx]!;
     const pt = cubicPoint(parent.p0, parent.p1, parent.p2, parent.p3, slot.forkFrom.t);
     start = { x: pt.x + slot.forkFrom.offsetX, y: pt.y + slot.forkFrom.offsetY };
-    // Fork rides the parent bough's bark anchor radius/angle cleanly!
     const parentRoot = parent.p0;
     anchorDeg = (Math.atan2(parentRoot.y - CENTER_Y, parentRoot.x - CENTER_X) * 180) / Math.PI;
     anchorRadius = Math.hypot(parentRoot.x - CENTER_X, parentRoot.y - CENTER_Y);
@@ -227,16 +278,22 @@ function buildCurveForSlot(
 
 /**
  * Pure typographic organic branches hugged closely against the real bark contour
- * of tree-ring.webp. Each branch carries its exact bark attachment anchor &
- * spring physics parameters so it moves organically with the breathing log.
+ * of tree-ring.webp. Responds live to viewport wall bounds by smoothly bending
+ * upward/downward along the left and right edges of the screen.
  */
-export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
+export function buildBookBranchLayout(
+  books: Book[],
+  walls: ViewportWallBounds = DEFAULT_WALLS,
+): BranchLayoutResult {
   const validBooks = books.filter((b) => b.title.trim().length > 0);
   const capped = [...validBooks]
     .sort((a, b) => b.title.length - a.title.length)
     .slice(0, MAX_BRANCH_BOOKS);
 
-  // Pull primary slots closer to the real measured bark edge; Y-forks sprout cleanly outward
+  // Subtle side-margin scale factor when the window narrows
+  const availSide = Math.max(80, Math.min(0 - walls.minX, walls.maxX - 1000));
+  const tightScale = Math.max(0.76, Math.min(1, availSide / 320));
+
   const rightSlots: BranchSlot[] = [
     { side: 'right', angleDeg: 334, length: 410, bendY: -64, sWave: 40, depth: 0 },
     { side: 'right', angleDeg: 26, length: 355, bendY: 62, sWave: -38, depth: 0 },
@@ -299,10 +356,11 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
     for (let i = 0; i < list.length && i < slots.length; i++) {
       const book = list[i];
       const slot = slots[i];
+      const isUpper = slot.angleDeg > 180 && slot.angleDeg < 360;
       const curve = buildCurveForSlot(slot, curves);
       curves[i] = curve;
 
-      // Always keep reading order left-to-right; left curves run outer -> bark
+      // Keep reading direction natural left-to-right
       const drawCurve =
         side === 'right'
           ? curve
@@ -322,13 +380,19 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
       });
       const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
 
-      // Right side starts right at the bark (2%); left side ends right at the bark (98%)
       const usableLen = totalLen * 0.92;
       const startPad = side === 'right' ? totalLen * 0.02 : totalLen * 0.06;
       const stepUnit = usableLen / weightSum;
-      const baseFont = Math.max(20, Math.min(31, stepUnit * 1.48));
+      const baseFont = Math.max(17, Math.min(31, stepUnit * 1.48 * tightScale));
 
-      const glyphs: BranchGlyph[] = [];
+      // Compute deflected positions first so tangents follow the real screen-edge bend!
+      interface RawSlot {
+        ch: string;
+        ci: number;
+        t: number;
+        pt: Vec2;
+      }
+      const rawSlots: RawSlot[] = [];
       let cursor = startPad;
 
       for (let ci = 0; ci < chars.length; ci++) {
@@ -336,33 +400,47 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
         const w = weights[ci] * stepUnit;
         const centerDist = cursor + w * 0.5;
         cursor += w;
-        if (ch === ' ') continue;
-
         const t = tAtDistance(arcTable, centerDist);
-        const pt = cubicPoint(drawCurve.p0, drawCurve.p1, drawCurve.p2, drawCurve.p3, t);
-        const tan = cubicTangent(drawCurve.p0, drawCurve.p1, drawCurve.p2, drawCurve.p3, t);
-        let angleDeg = (Math.atan2(tan.y, tan.x) * 180) / Math.PI;
+        const freePt = cubicPoint(drawCurve.p0, drawCurve.p1, drawCurve.p2, drawCurve.p3, t);
+        const bentPt = deflectAlongWalls(freePt, side, isUpper, walls);
+        if (ch !== ' ') {
+          rawSlots.push({ ch, ci, t, pt: bentPt });
+        }
+      }
+
+      const glyphs: BranchGlyph[] = [];
+      for (let k = 0; k < rawSlots.length; k++) {
+        const cur = rawSlots[k];
+        const prev = rawSlots[Math.max(0, k - 1)].pt;
+        const next = rawSlots[Math.min(rawSlots.length - 1, k + 1)].pt;
+        let dx = next.x - prev.x;
+        let dy = next.y - prev.y;
+        if (Math.hypot(dx, dy) < 0.1) {
+          dx = side === 'right' ? 1 : -1;
+          dy = 0;
+        }
+        let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
         if (angleDeg > 90) angleDeg -= 180;
         if (angleDeg < -90) angleDeg += 180;
 
-        const barkProximity = side === 'right' ? 1 - t : t;
-        const seed = (book.bookId ?? i + 1) * 97 + ci * 31;
+        const barkProximity = side === 'right' ? 1 - cur.t : cur.t;
+        const seed = (book.bookId ?? i + 1) * 97 + cur.ci * 31;
 
-        const tanLen = Math.hypot(tan.x, tan.y) || 1;
-        const nx = -tan.y / tanLen;
-        const ny = tan.x / tanLen;
-        const waveOffset = Math.sin(ci * 0.85 + i * 1.7) * 4.6 + seededUnit(seed) * 2.8;
-        const microRot = seededUnit(seed + 19) * 7.5 + Math.cos(ci * 0.9) * 4.0;
+        const tanLen = Math.hypot(dx, dy) || 1;
+        const nx = -dy / tanLen;
+        const ny = dx / tanLen;
+        const waveOffset = (Math.sin(cur.ci * 0.85 + i * 1.7) * 4.2 + seededUnit(seed) * 2.5) * tightScale;
+        const microRot = seededUnit(seed + 19) * 6.5 + Math.cos(cur.ci * 0.9) * 3.5;
 
         const fontSize = Math.round(baseFont * (0.82 + barkProximity * 0.36) * 10) / 10;
         const fontWeight = barkProximity > 0.6 ? 700 : barkProximity > 0.28 ? 600 : 500;
         const opacity = Math.round((0.78 + barkProximity * 0.22) * 100) / 100;
 
         glyphs.push({
-          key: `g-${book.bookId ?? i}-${ci}`,
-          char: ch,
-          x: pt.x + nx * waveOffset,
-          y: pt.y + ny * waveOffset,
+          key: `g-${book.bookId ?? i}-${cur.ci}`,
+          char: cur.ch,
+          x: cur.pt.x + nx * waveOffset,
+          y: cur.pt.y + ny * waveOffset,
           rotation: Math.round((angleDeg + microRot) * 10) / 10,
           fontSize,
           fontWeight,
@@ -373,11 +451,15 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
       const color = BRANCH_COLORS[colorIdx % BRANCH_COLORS.length];
       colorIdx++;
 
-      // Primary limbs are stiffer & heavier; forked twigs trail slightly with looser whip
       const stiffness = slot.depth === 0 ? 54 + (i % 2) * 10 : 38 + (i % 2) * 8;
       const damping = slot.depth === 0 ? 7.4 : 5.4;
-      const isUpper = slot.angleDeg > 180 && slot.angleDeg < 360;
       const swaySign = side === 'right' ? (isUpper ? -1 : 1) : isUpper ? 1 : -1;
+      const deflectedAnchor = deflectAlongWalls(
+        { x: curve.anchorX, y: curve.anchorY },
+        side,
+        isUpper,
+        walls,
+      );
 
       items.push({
         bookId: book.bookId ?? colorIdx,
@@ -387,8 +469,8 @@ export function buildBookBranchLayout(books: Book[]): BranchLayoutResult {
         color,
         fontStyle: i % 2 === 1 ? 'italic' : 'normal',
         depth: slot.depth,
-        anchorX: curve.anchorX,
-        anchorY: curve.anchorY,
+        anchorX: deflectedAnchor.x,
+        anchorY: deflectedAnchor.y,
         anchorDeg: curve.anchorDeg,
         anchorRadius: curve.anchorRadius,
         stiffness,
