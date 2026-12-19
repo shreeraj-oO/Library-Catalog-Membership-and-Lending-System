@@ -1,10 +1,44 @@
 import { Injectable, signal } from '@angular/core';
-import { Book, BookCopy, Loan, Member, Reservation } from './models/library.models';
+import {
+  Book,
+  BookCopy,
+  Loan,
+  LoanStatus,
+  Member,
+  Reservation,
+} from './models/library.models';
 
-/** Shared in-memory records for the frontend's sample workspace. */
+export interface StoreResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface CopyCounts {
+  total: number;
+  available: number;
+  issued: number;
+  maintenance: number;
+}
+
+const OPEN_LOAN_STATUSES: LoanStatus[] = ['ACTIVE', 'OVERDUE'];
+const MS_PER_DAY = 86_400_000;
+
+function todayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseUtcDay(iso: string): number {
+  return Date.parse(`${iso}T00:00:00Z`);
+}
+
+/** Shared in-memory store aligned with main's Spring Boot DTOs and business rules. */
 @Injectable({ providedIn: 'root' })
 export class LibraryStore {
-  /** Bumped on every mutation so memoized views refresh cleanly even when lengths match. */
+  /** Bumped on every mutation so memoized views refresh cleanly. */
   readonly version = signal(0);
 
   books: Book[] = [
@@ -164,6 +198,11 @@ export class LibraryStore {
     this.rebuildIndexesIfNeeded();
   }
 
+  private bump(): void {
+    this.rebuildIndexesIfNeeded();
+    this.version.update((v) => v + 1);
+  }
+
   private rebuildIndexesIfNeeded(): void {
     if (this.indexedBooksRef !== this.books) {
       this.bookIndex = new Map(
@@ -191,6 +230,8 @@ export class LibraryStore {
     }
   }
 
+  // --- O(1) Lookups & Cross-links ---
+
   bookTitle(id: number): string {
     this.rebuildIndexesIfNeeded();
     return this.bookIndex.get(id)?.title ?? `Book #${id}`;
@@ -211,17 +252,105 @@ export class LibraryStore {
     return this.copyIndex.get(id);
   }
 
-  saveBook(book: Book): void {
-    if (book.bookId !== undefined) {
+  bookTitleForCopy(copyId: number): string {
+    const copy = this.copyById(copyId);
+    return copy ? this.bookTitle(copy.bookId) : this.copyName(copyId);
+  }
+
+  copyCountsForBook(bookId: number): CopyCounts {
+    let total = 0;
+    let available = 0;
+    let issued = 0;
+    let maintenance = 0;
+    for (const copy of this.copies) {
+      if (copy.bookId !== bookId) continue;
+      total++;
+      if (copy.copyStatus === 'AVAILABLE') available++;
+      else if (copy.copyStatus === 'ISSUED') issued++;
+      else maintenance++;
+    }
+    return { total, available, issued, maintenance };
+  }
+
+  activeLoanForCopy(copyId: number): Loan | undefined {
+    return this.loans.find(
+      (loan) => loan.copyId === copyId && OPEN_LOAN_STATUSES.includes(loan.loanStatus),
+    );
+  }
+
+  activeLoansForMember(memberId: number): Loan[] {
+    return this.loans.filter(
+      (loan) => loan.memberId === memberId && OPEN_LOAN_STATUSES.includes(loan.loanStatus),
+    );
+  }
+
+  daysBetween(fromIso: string, toIso: string): number {
+    return Math.max(0, Math.round((parseUtcDay(toIso) - parseUtcDay(fromIso)) / MS_PER_DAY));
+  }
+
+  loanDurationLabel(loan: Loan): string {
+    if (loan.loanStatus === 'RETURNED' && loan.returnDate) {
+      const days = this.daysBetween(loan.issueDate, loan.returnDate);
+      return `Returned in ${days}d`;
+    }
+    const today = todayIso();
+    const held = this.daysBetween(loan.issueDate, today);
+    const overdue = Math.round((parseUtcDay(today) - parseUtcDay(loan.dueDate)) / MS_PER_DAY);
+    if (overdue > 0) {
+      return `${held}d held · ${overdue}d overdue`;
+    }
+    return `${held}d held`;
+  }
+
+  nextLoanNumber(): string {
+    const year = new Date().getFullYear();
+    const next = Math.max(0, ...this.loans.map((l) => l.loanId ?? 0)) + 1;
+    return `LN-${year}-${String(next).padStart(3, '0')}`;
+  }
+
+  nextAccessionNumber(): string {
+    const maxNum = this.copies.reduce((max, c) => {
+      const m = /(\d+)$/.exec(c.accessionNumber);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 1000);
+    return `ACC-${maxNum + 1}`;
+  }
+
+  nextMembershipNumber(): string {
+    const year = new Date().getFullYear();
+    const next = Math.max(0, ...this.members.map((m) => m.memberId ?? 0)) + 1;
+    return `MEM-${year}-${String(next).padStart(3, '0')}`;
+  }
+
+  // --- Books CRUD (/api/books) ---
+
+  saveBook(book: Book): StoreResult {
+    const isbn = book.isbn.trim();
+    if (
+      this.books.some(
+        (existing) => existing.isbn === isbn && existing.bookId !== book.bookId,
+      )
+    ) {
+      return { ok: false, error: `ISBN already exists: ${isbn}` };
+    }
+    const normalized: Book = {
+      ...book,
+      isbn,
+      title: book.title.trim(),
+      authorName: book.authorName.trim(),
+      publisher: book.publisher.trim(),
+      publicationYear: Number(book.publicationYear),
+    };
+    if (normalized.bookId !== undefined) {
       this.books = this.books.map((existing) =>
-        existing.bookId === book.bookId ? { ...book } : existing,
+        existing.bookId === normalized.bookId ? normalized : existing,
       );
     } else {
       const bookId = Math.max(0, ...this.books.map((existing) => existing.bookId ?? 0)) + 1;
-      this.books = [...this.books, { ...book, bookId }];
+      this.books = [...this.books, { ...normalized, bookId }];
     }
-    this.rebuildIndexesIfNeeded();
-    this.version.update((v) => v + 1);
+    this.bump();
+    return { ok: true };
   }
 
   removeBook(id: number): boolean {
@@ -232,8 +361,243 @@ export class LibraryStore {
       return false;
     }
     this.books = this.books.filter((book) => book.bookId !== id);
-    this.rebuildIndexesIfNeeded();
-    this.version.update((v) => v + 1);
+    this.bump();
     return true;
+  }
+
+  // --- Book Copies CRUD (/api/book-copies) ---
+
+  saveCopy(copy: BookCopy): StoreResult {
+    const accessionNumber = copy.accessionNumber.trim();
+    if (
+      this.copies.some(
+        (existing) =>
+          existing.accessionNumber === accessionNumber && existing.copyId !== copy.copyId,
+      )
+    ) {
+      return { ok: false, error: `Accession number already exists: ${accessionNumber}` };
+    }
+    const normalized: BookCopy = {
+      ...copy,
+      bookId: Number(copy.bookId),
+      accessionNumber,
+      shelfLocation: copy.shelfLocation.trim(),
+      conditionNotes: (copy.conditionNotes ?? '').trim(),
+    };
+    if (normalized.copyId !== undefined) {
+      this.copies = this.copies.map((existing) =>
+        existing.copyId === normalized.copyId ? normalized : existing,
+      );
+    } else {
+      const copyId = Math.max(0, ...this.copies.map((existing) => existing.copyId ?? 0)) + 1;
+      this.copies = [...this.copies, { ...normalized, copyId }];
+    }
+    this.bump();
+    return { ok: true };
+  }
+
+  removeCopy(id: number): StoreResult {
+    const copy = this.copyById(id);
+    if (!copy) return { ok: false, error: 'Copy not found.' };
+    if (this.activeLoanForCopy(id)) {
+      return { ok: false, error: `${copy.accessionNumber} is currently loaned out.` };
+    }
+    this.copies = this.copies.filter((c) => c.copyId !== id);
+    this.bump();
+    return { ok: true };
+  }
+
+  // --- Members CRUD (/api/members) ---
+
+  saveMember(member: Member): StoreResult {
+    const membershipNumber = member.membershipNumber.trim();
+    const email = member.email.trim();
+    if (
+      this.members.some(
+        (existing) =>
+          existing.membershipNumber === membershipNumber &&
+          existing.memberId !== member.memberId,
+      )
+    ) {
+      return { ok: false, error: `Membership number already exists: ${membershipNumber}` };
+    }
+    if (
+      this.members.some(
+        (existing) =>
+          existing.email.toLowerCase() === email.toLowerCase() &&
+          existing.memberId !== member.memberId,
+      )
+    ) {
+      return { ok: false, error: `Email already exists: ${email}` };
+    }
+    const normalized: Member = {
+      ...member,
+      membershipNumber,
+      fullName: member.fullName.trim(),
+      email,
+      phone: member.phone.trim(),
+    };
+    if (normalized.memberId !== undefined) {
+      this.members = this.members.map((existing) =>
+        existing.memberId === normalized.memberId ? normalized : existing,
+      );
+    } else {
+      const memberId = Math.max(0, ...this.members.map((existing) => existing.memberId ?? 0)) + 1;
+      this.members = [...this.members, { ...normalized, memberId }];
+    }
+    this.bump();
+    return { ok: true };
+  }
+
+  removeMember(id: number): StoreResult {
+    if (this.activeLoansForMember(id).length > 0) {
+      return { ok: false, error: `${this.memberName(id)} has active loans.` };
+    }
+    if (
+      this.reservations.some(
+        (r) => r.memberId === id && r.reservationStatus === 'ACTIVE',
+      )
+    ) {
+      return { ok: false, error: `${this.memberName(id)} has active reservations.` };
+    }
+    this.members = this.members.filter((m) => m.memberId !== id);
+    this.bump();
+    return { ok: true };
+  }
+
+  // --- Loans CRUD (/api/loans — mirrors LoanService rules on main) ---
+
+  saveLoan(loan: Loan): StoreResult {
+    if (loan.dueDate < loan.issueDate) {
+      return { ok: false, error: 'Due date cannot be before issue date.' };
+    }
+
+    if (loan.loanId === undefined) {
+      const loanNumber = loan.loanNumber.trim();
+      if (this.loans.some((existing) => existing.loanNumber === loanNumber)) {
+        return { ok: false, error: `Loan number already exists: ${loanNumber}` };
+      }
+      const copy = this.copyById(Number(loan.copyId));
+      if (!copy) return { ok: false, error: 'Selected copy not found.' };
+      if (copy.copyStatus !== 'AVAILABLE' || this.activeLoanForCopy(copy.copyId!)) {
+        return { ok: false, error: `Copy is not available for loan: ${copy.accessionNumber}` };
+      }
+      const member = this.memberIndex.get(Number(loan.memberId));
+      if (!member) return { ok: false, error: 'Selected member not found.' };
+      if (member.memberStatus !== 'ACTIVE') {
+        return { ok: false, error: `Member is not ACTIVE: ${member.membershipNumber}` };
+      }
+
+      // Mark copy ISSUED atomically with new ACTIVE loan
+      this.copies = this.copies.map((c) =>
+        c.copyId === copy.copyId ? { ...c, copyStatus: 'ISSUED' } : c,
+      );
+      const loanId = Math.max(0, ...this.loans.map((l) => l.loanId ?? 0)) + 1;
+      this.loans = [
+        ...this.loans,
+        {
+          loanId,
+          loanNumber,
+          copyId: Number(loan.copyId),
+          memberId: Number(loan.memberId),
+          issueDate: loan.issueDate,
+          dueDate: loan.dueDate,
+          returnDate: null,
+          loanStatus: 'ACTIVE',
+        },
+      ];
+      this.bump();
+      return { ok: true };
+    }
+
+    // Update existing loan (matches LoanService.update)
+    const existing = this.loans.find((l) => l.loanId === loan.loanId);
+    if (!existing) return { ok: false, error: 'Loan not found.' };
+    if (existing.loanStatus === 'RETURNED' && loan.loanStatus !== 'RETURNED') {
+      return {
+        ok: false,
+        error: 'Returned loans cannot be reopened; create a new loan instead.',
+      };
+    }
+
+    const returning = loan.loanStatus === 'RETURNED' || Boolean(loan.returnDate);
+    let nextStatus = loan.loanStatus;
+    let nextReturnDate = existing.returnDate ?? null;
+
+    if (returning && existing.loanStatus !== 'RETURNED') {
+      nextReturnDate = loan.returnDate || todayIso();
+      nextStatus = 'RETURNED';
+      this.copies = this.copies.map((c) =>
+        c.copyId === existing.copyId
+          ? { ...c, copyStatus: loan.damaged ? 'MAINTENANCE' : 'AVAILABLE' }
+          : c,
+      );
+    }
+
+    this.loans = this.loans.map((l) =>
+      l.loanId === existing.loanId
+        ? {
+            ...l,
+            issueDate: loan.issueDate,
+            dueDate: loan.dueDate,
+            returnDate: nextReturnDate,
+            loanStatus: nextStatus,
+          }
+        : l,
+    );
+    this.bump();
+    return { ok: true };
+  }
+
+  returnLoan(loanId: number, returnDate?: string, damaged = false): StoreResult {
+    const existing = this.loans.find((l) => l.loanId === loanId);
+    if (!existing) return { ok: false, error: 'Loan not found.' };
+    return this.saveLoan({
+      ...existing,
+      returnDate: returnDate || todayIso(),
+      loanStatus: 'RETURNED',
+      damaged,
+    });
+  }
+
+  removeLoan(id: number): StoreResult {
+    const existing = this.loans.find((l) => l.loanId === id);
+    if (!existing) return { ok: false, error: 'Loan not found.' };
+    if (existing.loanStatus !== 'RETURNED') {
+      return { ok: false, error: `Return ${existing.loanNumber} before deleting it.` };
+    }
+    this.loans = this.loans.filter((l) => l.loanId !== id);
+    this.bump();
+    return { ok: true };
+  }
+
+  // --- Reservations CRUD (/api/reservations) ---
+
+  saveReservation(reservation: Reservation): StoreResult {
+    if (reservation.expiryDate < reservation.reservationDate) {
+      return { ok: false, error: 'Expiry date cannot be before reservation date.' };
+    }
+    const normalized: Reservation = {
+      ...reservation,
+      bookId: Number(reservation.bookId),
+      memberId: Number(reservation.memberId),
+    };
+    if (normalized.reservationId !== undefined) {
+      this.reservations = this.reservations.map((existing) =>
+        existing.reservationId === normalized.reservationId ? normalized : existing,
+      );
+    } else {
+      const reservationId =
+        Math.max(0, ...this.reservations.map((existing) => existing.reservationId ?? 0)) + 1;
+      this.reservations = [...this.reservations, { ...normalized, reservationId }];
+    }
+    this.bump();
+    return { ok: true };
+  }
+
+  removeReservation(id: number): StoreResult {
+    this.reservations = this.reservations.filter((r) => r.reservationId !== id);
+    this.bump();
+    return { ok: true };
   }
 }

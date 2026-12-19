@@ -72,4 +72,31 @@ describe('App', () => {
     expect(capped.shownBooks).toBe(MAX_BRANCH_BOOKS);
     expect(capped.hiddenCount).toBe(14 - MAX_BRANCH_BOOKS);
   });
+
+  it('should enforce backend-matched loan issue, return, damaged, and delete rules', () => {
+    const store = TestBed.inject(LibraryStore);
+    // Copy 2 is AVAILABLE, Member 2 is ACTIVE
+    const issued = store.saveLoan({
+      loanNumber: 'LN-TEST-001',
+      copyId: 2,
+      memberId: 2,
+      issueDate: '2026-12-01',
+      dueDate: '2026-12-10',
+      loanStatus: 'ACTIVE',
+    });
+    expect(issued.ok).toBe(true);
+    expect(store.copyById(2)?.copyStatus).toBe('ISSUED');
+
+    const newLoan = store.loans.find((l) => l.loanNumber === 'LN-TEST-001')!;
+    // Cannot delete an unreturned loan
+    expect(store.removeLoan(newLoan.loanId!).ok).toBe(false);
+
+    // Return damaged -> flips copy to MAINTENANCE
+    const ret = store.returnLoan(newLoan.loanId!, '2026-12-05', true);
+    expect(ret.ok).toBe(true);
+    expect(store.copyById(2)?.copyStatus).toBe('MAINTENANCE');
+
+    // Now returned loan can be deleted
+    expect(store.removeLoan(newLoan.loanId!).ok).toBe(true);
+  });
 });

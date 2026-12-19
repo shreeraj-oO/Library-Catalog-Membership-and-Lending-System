@@ -50,6 +50,14 @@
             <span class="filter-badge">{{ activeFilterCount }}</span>
           }
         </button>
+        <button
+          type="button"
+          class="bulk-delete-button"
+          [class.active]="deleteMode"
+          (click)="onDeleteButtonClick()"
+        >
+          {{ !deleteMode ? 'Delete' : selectedIds.size > 0 ? 'Delete (' + selectedIds.size + ')' : 'Cancel' }}
+        </button>
         <button class="primary-button" (click)="addBook()">+ Add book</button>
       </div>
     </header>
@@ -80,6 +88,22 @@
       </div>
     }
 
+    @if (deleteMode) {
+      <div class="select-bar">
+        <label>
+          <input
+            type="checkbox"
+            class="record-checkbox"
+            [checked]="allVisibleSelected"
+            (change)="toggleSelectAll()"
+          />
+          Select all visible ({{ filteredBooks.length }})
+        </label>
+        <span>{{ selectedIds.size }} selected</span>
+        <button type="button" (click)="exitDeleteMode()">Done</button>
+      </div>
+    }
+
     @if (yearRangeError) {
       <p class="filter-range-warning" role="alert">Year from is greater than year to.</p>
     }
@@ -87,7 +111,20 @@
     <div class="record-scroll">
       <div class="record-list">
         @for (book of filteredBooks; track book.bookId) {
-          <article class="record-card">
+          <article
+            class="record-card"
+            [class.has-select]="deleteMode"
+            [class.is-selected]="book.bookId !== undefined && selectedIds.has(book.bookId)"
+          >
+            @if (deleteMode) {
+              <input
+                type="checkbox"
+                class="record-checkbox"
+                [attr.aria-label]="'Select ' + book.title"
+                [checked]="book.bookId !== undefined && selectedIds.has(book.bookId)"
+                (change)="toggleSelect(book.bookId)"
+              />
+            }
             <div class="record-primary">
               <h2>{{ book.title }}</h2>
               <p>{{ book.authorName }}</p>
@@ -109,10 +146,17 @@
                 <dt>Year</dt>
                 <dd>{{ book.publicationYear }}</dd>
               </div>
+              <div>
+                <dt>Copies</dt>
+                <dd>
+                  @if (copyCounts(book.bookId); as cc) {
+                    {{ cc.available }} / {{ cc.total }} avail
+                  }
+                </dd>
+              </div>
             </dl>
             <div class="record-actions">
               <button (click)="editBook(book)">Edit</button>
-              <button class="delete-button" (click)="requestDelete(book)">Remove</button>
             </div>
           </article>
         } @empty {
@@ -185,6 +229,9 @@
                 required
             /></label>
           </div>
+          @if (formError) {
+            <p class="form-error" role="alert">{{ formError }}</p>
+          }
           <div class="form-actions">
             <button type="button" class="cancel-button" (click)="closeForm()">Cancel</button>
             <button type="submit" class="save-button" [disabled]="bookForm.invalid">
@@ -196,7 +243,7 @@
     </div>
   }
 
-  @if (pendingDeleteBook; as target) {
+  @if (confirmBulkDelete) {
     <div class="form-overlay" (click)="onConfirmOverlayClick($event)">
       <section
         class="book-form confirm-dialog"
@@ -206,25 +253,20 @@
       >
         <div class="form-heading">
           <div>
-            <p class="workspace-kicker">Catalogue record</p>
-            <h2 id="delete-confirm-title">Remove book?</h2>
+            <p class="workspace-kicker">Catalogue</p>
+            <h2 id="delete-confirm-title">Remove {{ selectedIds.size }} book{{ selectedIds.size === 1 ? '' : 's' }}?</h2>
           </div>
-          <button class="close-button" aria-label="Cancel removal" (click)="cancelDelete()">×</button>
+          <button class="close-button" aria-label="Cancel removal" (click)="cancelBulkDelete()">×</button>
         </div>
         <p class="dialog-copy">
-          Remove <em>{{ target.title }}</em> by {{ target.authorName }} from the catalogue?
+          Selected books without active copies or reservations will be removed from the catalogue.
         </p>
         <div class="form-actions">
-          <button
-            #confirmCancelBtn
-            type="button"
-            class="cancel-button"
-            (click)="cancelDelete()"
-          >
+          <button #confirmCancelBtn type="button" class="cancel-button" (click)="cancelBulkDelete()">
             Cancel
           </button>
-          <button type="button" class="danger-button" (click)="confirmDelete()">
-            Remove book
+          <button type="button" class="danger-button" (click)="confirmDeleteSelected()">
+            Remove selected
           </button>
         </div>
       </section>
@@ -241,8 +283,8 @@
       >
         <div class="form-heading">
           <div>
-            <p class="workspace-kicker">Cannot remove</p>
-            <h2 id="notice-dialog-title">Book is referenced</h2>
+            <p class="workspace-kicker">Notice</p>
+            <h2 id="notice-dialog-title">Some books could not be removed</h2>
           </div>
           <button class="close-button" aria-label="Dismiss notice" (click)="dismissNotice()">×</button>
         </div>

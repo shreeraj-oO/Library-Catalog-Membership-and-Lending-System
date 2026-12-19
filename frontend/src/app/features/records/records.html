@@ -51,6 +51,17 @@
           <span class="filter-badge">{{ activeFilterCount }}</span>
         }
       </button>
+      <button
+        type="button"
+        class="bulk-delete-button"
+        [class.active]="deleteMode"
+        (click)="onDeleteButtonClick()"
+      >
+        {{ !deleteMode ? 'Delete' : selectedIds.size > 0 ? 'Delete (' + selectedIds.size + ')' : 'Cancel' }}
+      </button>
+      <button type="button" class="primary-button" (click)="openAdd()">
+        {{ addButtonLabel }}
+      </button>
     </div>
   </header>
 
@@ -152,6 +163,22 @@
     </div>
   }
 
+  @if (deleteMode) {
+    <div class="select-bar">
+      <label>
+        <input
+          type="checkbox"
+          class="record-checkbox"
+          [checked]="allVisibleSelected"
+          (change)="toggleSelectAll()"
+        />
+        Select all visible ({{ filteredRows.length }})
+      </label>
+      <span>{{ selectedIds.size }} selected</span>
+      <button type="button" (click)="exitDeleteMode()">Done</button>
+    </div>
+  }
+
   @if (dateRangeWarning; as warning) {
     <p class="filter-range-warning" role="alert">{{ warning }}</p>
   }
@@ -159,7 +186,20 @@
   <div class="record-scroll">
     <div class="record-list">
       @for (row of filteredRows; track row.key) {
-        <article class="record-card">
+        <article
+          class="record-card"
+          [class.has-select]="deleteMode"
+          [class.is-selected]="selectedIds.has(row.id)"
+        >
+          @if (deleteMode) {
+            <input
+              type="checkbox"
+              class="record-checkbox"
+              [attr.aria-label]="'Select ' + row.title"
+              [checked]="selectedIds.has(row.id)"
+              (change)="toggleSelect(row.id)"
+            />
+          }
           <div class="record-primary">
             <h2>{{ row.title }}</h2>
             <p>{{ row.subtitle }}</p>
@@ -172,14 +212,291 @@
               </div>
             }
           </dl>
-          <span class="status-indicator" [attr.data-status]="row.status">
-            <i class="status-ring" aria-hidden="true"></i>
-            {{ row.status.toLowerCase() }}
-          </span>
+          <div class="row-end-group">
+            <span class="status-indicator" [attr.data-status]="row.status">
+              <i class="status-ring" aria-hidden="true"></i>
+              {{ row.status.toLowerCase() }}
+            </span>
+            <div class="record-actions">
+              @if (kind === 'loans' && row.status !== 'RETURNED') {
+                <button type="button" (click)="openReturn(row.id)">Return</button>
+              }
+              <button type="button" (click)="openEdit(row.id)">Edit</button>
+            </div>
+          </div>
         </article>
       } @empty {
         <p class="empty-state">No matching records.</p>
       }
     </div>
   </div>
+
+  <!-- Add / Edit Record Modal -->
+  @if (showForm) {
+    <div class="form-overlay" (click)="onOverlayClick($event, 'form')">
+      <section class="book-form" role="dialog" aria-modal="true" aria-labelledby="record-form-title">
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">{{ section }}</p>
+            <h2 id="record-form-title">
+              {{ editingId !== null ? 'Edit ' + title.toLowerCase() : addButtonLabel.replace('+ ', '') }}
+            </h2>
+          </div>
+          <button type="button" class="close-button" aria-label="Close form" (click)="closeForm()">×</button>
+        </div>
+
+        <form #recForm="ngForm" (ngSubmit)="saveCurrentForm()">
+          @switch (kind) {
+            @case ('copies') {
+              <label>
+                Book
+                <select name="bookId" [(ngModel)]="copyForm.bookId" required>
+                  @for (book of books; track book.bookId) {
+                    <option [ngValue]="book.bookId">{{ book.title }}</option>
+                  }
+                </select>
+              </label>
+              <div class="form-row">
+                <label>
+                  Accession number
+                  <input type="text" name="accessionNumber" [(ngModel)]="copyForm.accessionNumber" required />
+                </label>
+                <label>
+                  Shelf location
+                  <input type="text" name="shelfLocation" [(ngModel)]="copyForm.shelfLocation" placeholder="e.g. CS-A2" required />
+                </label>
+              </div>
+              <label>
+                Status
+                <select name="copyStatus" [(ngModel)]="copyForm.copyStatus" required>
+                  @for (s of copyStatusOptions; track s) {
+                    <option [value]="s">{{ s }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Condition notes
+                <input type="text" name="conditionNotes" [(ngModel)]="copyForm.conditionNotes" placeholder="Optional notes" />
+              </label>
+            }
+
+            @case ('members') {
+              <div class="form-row">
+                <label>
+                  Membership number
+                  <input type="text" name="membershipNumber" [(ngModel)]="memberForm.membershipNumber" required />
+                </label>
+                <label>
+                  Status
+                  <select name="memberStatus" [(ngModel)]="memberForm.memberStatus" required>
+                    @for (s of memberStatusOptions; track s) {
+                      <option [value]="s">{{ s }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+              <label>
+                Full name
+                <input type="text" name="fullName" [(ngModel)]="memberForm.fullName" required />
+              </label>
+              <div class="form-row">
+                <label>
+                  Email
+                  <input type="email" name="email" [(ngModel)]="memberForm.email" required />
+                </label>
+                <label>
+                  Phone
+                  <input type="text" name="phone" [(ngModel)]="memberForm.phone" required />
+                </label>
+              </div>
+              <label>
+                Join date
+                <input type="date" name="joinDate" [(ngModel)]="memberForm.joinDate" required />
+              </label>
+            }
+
+            @case ('loans') {
+              <div class="form-row">
+                <label>
+                  Loan number
+                  <input type="text" name="loanNumber" [(ngModel)]="loanForm.loanNumber" [disabled]="editingId !== null" required />
+                </label>
+                @if (editingId !== null) {
+                  <label>
+                    Status
+                    <select name="loanStatus" [(ngModel)]="loanForm.loanStatus" required>
+                      @for (s of loanStatusOptions; track s) {
+                        <option [value]="s">{{ s }}</option>
+                      }
+                    </select>
+                  </label>
+                }
+              </div>
+              @if (editingId === null) {
+                <label>
+                  Available copy
+                  <select name="copyId" [(ngModel)]="loanForm.copyId" required>
+                    @for (c of availableCopies; track c.copyId) {
+                      <option [ngValue]="c.copyId">
+                        {{ c.accessionNumber }} — {{ store.bookTitle(c.bookId) }}
+                      </option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  Active member
+                  <select name="memberId" [(ngModel)]="loanForm.memberId" required>
+                    @for (m of activeMembers; track m.memberId) {
+                      <option [ngValue]="m.memberId">
+                        {{ m.fullName }} ({{ m.membershipNumber }})
+                      </option>
+                    }
+                  </select>
+                </label>
+              }
+              <div class="form-row">
+                <label>
+                  Issue date
+                  <input type="date" name="issueDate" [(ngModel)]="loanForm.issueDate" required />
+                </label>
+                <label>
+                  Due date
+                  <input type="date" name="dueDate" [(ngModel)]="loanForm.dueDate" required />
+                </label>
+              </div>
+              @if (editingId === null && (availableCopies.length === 0 || activeMembers.length === 0)) {
+                <p class="form-error" role="alert">
+                  Requires at least one available copy and one active member.
+                </p>
+              }
+            }
+
+            @case ('reservations') {
+              <label>
+                Book
+                <select name="bookId" [(ngModel)]="reservationForm.bookId" required>
+                  @for (book of books; track book.bookId) {
+                    <option [ngValue]="book.bookId">{{ book.title }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                Member
+                <select name="memberId" [(ngModel)]="reservationForm.memberId" required>
+                  @for (m of store.members; track m.memberId) {
+                    <option [ngValue]="m.memberId">
+                      {{ m.fullName }} ({{ m.membershipNumber }})
+                    </option>
+                  }
+                </select>
+              </label>
+              <div class="form-row">
+                <label>
+                  Reserved date
+                  <input type="date" name="reservationDate" [(ngModel)]="reservationForm.reservationDate" required />
+                </label>
+                <label>
+                  Expiry date
+                  <input type="date" name="expiryDate" [(ngModel)]="reservationForm.expiryDate" required />
+                </label>
+              </div>
+              <label>
+                Status
+                <select name="reservationStatus" [(ngModel)]="reservationForm.reservationStatus" required>
+                  @for (s of reservationStatusOptions; track s) {
+                    <option [value]="s">{{ s }}</option>
+                  }
+                </select>
+              </label>
+            }
+          }
+
+          @if (formError) {
+            <p class="form-error" role="alert">{{ formError }}</p>
+          }
+
+          <div class="form-actions">
+            <button type="button" class="cancel-button" (click)="closeForm()">Cancel</button>
+            <button type="submit" class="save-button" [disabled]="recForm.invalid">
+              {{ editingId !== null ? 'Save changes' : 'Save record' }}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  }
+
+  <!-- Return Loan Modal (mirrors LoanService damaged -> MAINTENANCE rule) -->
+  @if (showReturnModal && returningLoan; as loan) {
+    <div class="form-overlay" (click)="onOverlayClick($event, 'return')">
+      <section class="book-form confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="return-title">
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">Circulation</p>
+            <h2 id="return-title">Return {{ loan.loanNumber }}</h2>
+          </div>
+          <button type="button" class="close-button" aria-label="Close return dialog" (click)="closeReturnModal()">×</button>
+        </div>
+        <p class="dialog-copy">
+          Returning <em>{{ store.bookTitleForCopy(loan.copyId) }}</em> ({{ store.copyName(loan.copyId) }}) from {{ store.memberName(loan.memberId) }}.
+        </p>
+        <label>
+          Return date
+          <input type="date" [(ngModel)]="returnDateInput" required />
+        </label>
+        <label class="inline-check">
+          <input type="checkbox" class="record-checkbox" [(ngModel)]="returnDamaged" />
+          Mark copy damaged (sets status to Maintenance)
+        </label>
+        @if (formError) {
+          <p class="form-error" role="alert">{{ formError }}</p>
+        }
+        <div class="form-actions">
+          <button type="button" class="cancel-button" (click)="closeReturnModal()">Cancel</button>
+          <button type="button" class="save-button" (click)="confirmReturn()">Confirm return</button>
+        </div>
+      </section>
+    </div>
+  }
+
+  <!-- Bulk Delete Confirmation -->
+  @if (confirmBulkDelete) {
+    <div class="form-overlay" (click)="onOverlayClick($event, 'confirm')">
+      <section class="book-form confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="bulk-del-title">
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">{{ section }}</p>
+            <h2 id="bulk-del-title">Delete {{ selectedIds.size }} selected?</h2>
+          </div>
+          <button type="button" class="close-button" aria-label="Cancel delete" (click)="confirmBulkDelete = false">×</button>
+        </div>
+        <p class="dialog-copy">
+          Eligible selected records will be permanently removed. Any referenced or unreturned items will be skipped and reported.
+        </p>
+        <div class="form-actions">
+          <button type="button" class="cancel-button" (click)="confirmBulkDelete = false">Cancel</button>
+          <button type="button" class="danger-button" (click)="confirmDeleteSelected()">Delete selected</button>
+        </div>
+      </section>
+    </div>
+  }
+
+  <!-- Notice Modal -->
+  @if (noticeMessage; as msg) {
+    <div class="form-overlay" (click)="onOverlayClick($event, 'notice')">
+      <section class="book-form confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="rec-notice-title">
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">Notice</p>
+            <h2 id="rec-notice-title">Some records were kept</h2>
+          </div>
+          <button type="button" class="close-button" aria-label="Dismiss notice" (click)="noticeMessage = null">×</button>
+        </div>
+        <p class="dialog-copy">{{ msg }}</p>
+        <div class="form-actions">
+          <button type="button" class="save-button" (click)="noticeMessage = null">Understood</button>
+        </div>
+      </section>
+    </div>
+  }
 </section>

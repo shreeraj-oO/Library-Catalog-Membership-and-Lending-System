@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { LibraryStore } from '../../core/library-store';
+import { CopyCounts, LibraryStore } from '../../core/library-store';
 import { Book } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
 
@@ -37,13 +37,17 @@ export class Books implements OnInit {
   yearTo: number | null = null;
   showFilters = false;
 
+  // Bulk delete selection mode (no per-row Remove button)
+  deleteMode = false;
+  readonly selectedIds = new Set<number>();
+  confirmBulkDelete = false;
+
   showForm = false;
   editingBookId: number | null = null;
+  formError: string | null = null;
   currentYear = new Date().getFullYear();
   formBook = this.emptyBook();
 
-  /** Themed inline delete confirmation & notice modals (replaces native confirm/alert) */
-  pendingDeleteBook: Book | null = null;
   noticeMessage: string | null = null;
 
   private lastFocusTarget: HTMLElement | null = null;
@@ -63,15 +67,16 @@ export class Books implements OnInit {
     if (event.key === 'Escape') {
       if (this.noticeMessage) {
         this.dismissNotice();
-      } else if (this.pendingDeleteBook) {
-        this.cancelDelete();
+      } else if (this.confirmBulkDelete) {
+        this.cancelBulkDelete();
       } else if (this.showForm) {
         this.closeForm();
+      } else if (this.deleteMode) {
+        this.exitDeleteMode();
       }
       return;
     }
 
-    // Simple WAI-ARIA focus trap while the Add/Edit modal is open
     if (event.key === 'Tab' && this.showForm && this.dialogPanel) {
       const container = this.dialogPanel.nativeElement;
       const focusables = Array.from(
@@ -94,6 +99,12 @@ export class Books implements OnInit {
 
   get books(): Book[] {
     return this.store.books;
+  }
+
+  copyCounts(bookId?: number): CopyCounts {
+    return bookId === undefined
+      ? { total: 0, available: 0, issued: 0, maintenance: 0 }
+      : this.store.copyCountsForBook(bookId);
   }
 
   private refreshMetaIfNeeded(): void {
@@ -168,6 +179,74 @@ export class Books implements OnInit {
     });
   }
 
+  get allVisibleSelected(): boolean {
+    const visible = this.filteredBooks.filter((b) => b.bookId !== undefined);
+    return visible.length > 0 && visible.every((b) => this.selectedIds.has(b.bookId!));
+  }
+
+  onDeleteButtonClick(): void {
+    if (!this.deleteMode) {
+      this.deleteMode = true;
+      return;
+    }
+    if (this.selectedIds.size === 0) {
+      this.exitDeleteMode();
+      return;
+    }
+    this.rememberFocus();
+    this.confirmBulkDelete = true;
+    this.focusLater(() => this.confirmCancelBtn?.nativeElement);
+  }
+
+  toggleSelect(bookId?: number): void {
+    if (bookId === undefined) return;
+    if (this.selectedIds.has(bookId)) {
+      this.selectedIds.delete(bookId);
+    } else {
+      this.selectedIds.add(bookId);
+    }
+  }
+
+  toggleSelectAll(): void {
+    const visible = this.filteredBooks.filter((b) => b.bookId !== undefined);
+    if (this.allVisibleSelected) {
+      for (const b of visible) this.selectedIds.delete(b.bookId!);
+    } else {
+      for (const b of visible) this.selectedIds.add(b.bookId!);
+    }
+  }
+
+  exitDeleteMode(): void {
+    this.deleteMode = false;
+    this.selectedIds.clear();
+  }
+
+  cancelBulkDelete(): void {
+    this.confirmBulkDelete = false;
+    this.restoreFocus();
+  }
+
+  confirmDeleteSelected(): void {
+    this.confirmBulkDelete = false;
+    const blocked: string[] = [];
+    for (const id of [...this.selectedIds]) {
+      const title = this.store.bookTitle(id);
+      if (this.store.removeBook(id)) {
+        this.selectedIds.delete(id);
+      } else {
+        blocked.push(title);
+      }
+    }
+    if (this.selectedIds.size === 0) {
+      this.deleteMode = false;
+    }
+    if (blocked.length > 0) {
+      this.noticeMessage = `Could not remove (active copies or reservations): ${blocked.join(', ')}.`;
+      return;
+    }
+    this.restoreFocus();
+  }
+
   resetFilters(): void {
     this.searchTerm = '';
     this.selectedCategory = 'All';
@@ -196,7 +275,7 @@ export class Books implements OnInit {
     const target = this.lastFocusTarget;
     this.lastFocusTarget = null;
     if (target) {
-      queueMicrotask(() => target.focus());
+      window.setTimeout(() => target.focus(), 0);
     }
   }
 
@@ -207,6 +286,7 @@ export class Books implements OnInit {
   addBook(): void {
     this.rememberFocus();
     this.editingBookId = null;
+    this.formError = null;
     this.formBook = this.emptyBook();
     this.showForm = true;
     this.focusLater(() => this.titleInput?.nativeElement);
@@ -215,46 +295,19 @@ export class Books implements OnInit {
   editBook(book: Book): void {
     this.rememberFocus();
     this.editingBookId = book.bookId ?? null;
+    this.formError = null;
     this.formBook = { ...book };
     this.showForm = true;
     this.focusLater(() => this.titleInput?.nativeElement);
   }
 
   saveBook(): void {
-    this.store.saveBook({
-      ...this.formBook,
-      title: this.formBook.title.trim(),
-      authorName: this.formBook.authorName.trim(),
-      isbn: this.formBook.isbn.trim(),
-      publisher: this.formBook.publisher.trim(),
-      publicationYear: Number(this.formBook.publicationYear),
-    });
+    const result = this.store.saveBook(this.formBook);
+    if (!result.ok) {
+      this.formError = result.error ?? 'Could not save book.';
+      return;
+    }
     this.closeForm();
-  }
-
-  requestDelete(book: Book): void {
-    this.rememberFocus();
-    this.pendingDeleteBook = book;
-    this.focusLater(() => this.confirmCancelBtn?.nativeElement);
-  }
-
-  confirmDelete(): void {
-    const book = this.pendingDeleteBook;
-    this.pendingDeleteBook = null;
-    if (book?.bookId === undefined) {
-      this.restoreFocus();
-      return;
-    }
-    if (!this.store.removeBook(book.bookId)) {
-      this.noticeMessage = `"${book.title}" has active copies or reservations and cannot be removed yet.`;
-      return;
-    }
-    this.restoreFocus();
-  }
-
-  cancelDelete(): void {
-    this.pendingDeleteBook = null;
-    this.restoreFocus();
   }
 
   dismissNotice(): void {
@@ -270,7 +323,7 @@ export class Books implements OnInit {
 
   onConfirmOverlayClick(event: MouseEvent): void {
     if (event.target === event.currentTarget) {
-      this.cancelDelete();
+      this.cancelBulkDelete();
     }
   }
 
@@ -283,6 +336,7 @@ export class Books implements OnInit {
   closeForm(): void {
     this.showForm = false;
     this.editingBookId = null;
+    this.formError = null;
     this.formBook = this.emptyBook();
     this.restoreFocus();
   }

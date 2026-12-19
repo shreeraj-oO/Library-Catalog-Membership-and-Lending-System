@@ -41,6 +41,7 @@ export interface Loan {
   dueDate: string;
   returnDate?: string | null;
   loanStatus: LoanStatus;
+  damaged?: boolean;
 }
 
 export interface Reservation {
