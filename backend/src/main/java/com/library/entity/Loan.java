@@ -3,6 +3,7 @@ package com.library.entity;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 @Entity
@@ -21,6 +22,7 @@ public class Loan {
     private Long loanId;
 
     @NotBlank
+    @Size(max = 40)
     @Column(name = "loan_number", nullable = false, unique = true, length = 40)
     private String loanNumber;
 

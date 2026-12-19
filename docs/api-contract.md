@@ -15,7 +15,7 @@ Content-Type: `application/json`
 | `GET` | `/api/books/{id}` | Get book by ID |
 | `POST` | `/api/books` | Create a new book |
 | `PUT` | `/api/books/{id}` | Update book details |
-| `DELETE` | `/api/books/{id}` | Delete book (reject if copies exist) |
+| `DELETE` | `/api/books/{id}` | Delete book (reject with `422` if copies or reservations exist) |
 
 **JSON Shape:**
 ```json
@@ -38,9 +38,9 @@ Content-Type: `application/json`
 | :--- | :--- | :--- |
 | `GET` | `/api/book-copies` | List all copies (optional `?bookId=`, `?status=`) |
 | `GET` | `/api/book-copies/{id}` | Get copy by ID |
-| `POST` | `/api/book-copies` | Add a physical copy for a book |
-| `PUT` | `/api/book-copies/{id}` | Update shelf location, status, or condition notes |
-| `DELETE` | `/api/book-copies/{id}` | Delete copy (reject if active loan exists) |
+| `POST` | `/api/book-copies` | Add a physical copy for a book (rejects `copyStatus: "ISSUED"` on creation with `422`) |
+| `PUT` | `/api/book-copies/{id}` | Update shelf location, status, or condition notes (blocks leaving `ISSUED` while an open loan exists) |
+| `DELETE` | `/api/book-copies/{id}` | Delete copy (reject with `422` if active or historical loans exist) |
 
 **Status Enum (`copyStatus`):** `AVAILABLE` | `ISSUED` | `MAINTENANCE`
 
@@ -66,7 +66,7 @@ Content-Type: `application/json`
 | `GET` | `/api/members/{id}` | Get member profile by ID |
 | `POST` | `/api/members` | Register a new member |
 | `PUT` | `/api/members/{id}` | Update member details or status |
-| `DELETE` | `/api/members/{id}` | Delete/deactivate member (reject if active loans exist) |
+| `DELETE` | `/api/members/{id}` | Delete member (reject with `422` if active/historical loans or reservations exist — deactivate via `PUT` instead) |
 
 **Status Enum (`memberStatus`):** `ACTIVE` | `INACTIVE` | `SUSPENDED`
 
@@ -92,8 +92,8 @@ Content-Type: `application/json`
 | `GET` | `/api/loans` | List loans (optional `?status=`, `?memberId=`) |
 | `GET` | `/api/loans/{id}` | Get loan by ID |
 | `POST` | `/api/loans` | Issue a copy (`AVAILABLE` copy + `ACTIVE` member only; sets copy to `ISSUED`) |
-| `PUT` | `/api/loans/{id}` | Update loan / process return (sets `returnDate`, updates copy to `AVAILABLE` or `MAINTENANCE`) |
-| `DELETE` | `/api/loans/{id}` | Delete permitted loan record |
+| `PUT` | `/api/loans/{id}` | Update loan / process return (sets `returnDate`, updates copy to `AVAILABLE` or `MAINTENANCE` if `"damaged": true`; blocks reopening `RETURNED` loans) |
+| `DELETE` | `/api/loans/{id}` | Delete loan (only `RETURNED` loans permitted; otherwise `422`) |
 
 **Status Enum (`loanStatus`):** `ACTIVE` | `RETURNED` | `OVERDUE`
 
@@ -120,7 +120,7 @@ Content-Type: `application/json`
 | `GET` | `/api/reservations` | List reservations (optional `?bookId=`, `?memberId=`, `?status=`) |
 | `GET` | `/api/reservations/{id}` | Get reservation by ID |
 | `POST` | `/api/reservations` | Create reservation (reject duplicate active reservation for same member + title) |
-| `PUT` | `/api/reservations/{id}` | Update status (`FULFILLED`, `CANCELLED`, `EXPIRED`) |
+| `PUT` | `/api/reservations/{id}` | Update dates/status (`ACTIVE`, `FULFILLED`, `CANCELLED`, `EXPIRED`; blocks duplicate `ACTIVE` reservation for same member + title) |
 | `DELETE` | `/api/reservations/{id}` | Cancel/remove reservation |
 
 **Status Enum (`reservationStatus`):** `ACTIVE` | `FULFILLED` | `CANCELLED` | `EXPIRED`
@@ -140,12 +140,20 @@ Content-Type: `application/json`
 ---
 
 ## 6. Standard Error Response
-Return meaningful HTTP codes (`400`, `404`, `409`) with JSON:
+All errors return JSON in the same shape:
 ```json
 {
-  "timestamp": "2026-12-17T12:00:00Z",
-  "status": 409,
-  "error": "Conflict",
-  "message": "Copy ACC-1001 is already issued."
+  "timestamp": "2026-12-19T12:00:00Z",
+  "status": 422,
+  "error": "Unprocessable Content",
+  "message": "Copy is not available for loan: ACC-1001"
 }
 ```
+
+| Status | Meaning |
+| :--- | :--- |
+| `400` | Validation error (`@NotBlank`, `@NotNull`, `@Size`, `@Min`/`@Max`, `@Email`), malformed JSON, or invalid query/path param type |
+| `404` | Resource not found (`ResourceNotFoundException`) |
+| `409` | Duplicate unique value / active reservation (`DuplicateResourceException`) or database constraint violation (`DataIntegrityViolationException`) |
+| `422` | Business rule violation (`BusinessRuleException` — e.g., issuing an unavailable copy or inactive member, invalid date order, deleting referenced records, creating a copy as `ISSUED`, reopening a returned loan) |
+| `500` | Unexpected server error |

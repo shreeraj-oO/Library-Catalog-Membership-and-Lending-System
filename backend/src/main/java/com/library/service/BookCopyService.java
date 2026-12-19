@@ -63,6 +63,11 @@ public class BookCopyService {
         Book book = bookRepository.findById(dto.getBookId())
                 .orElseThrow(() -> new ResourceNotFoundException("Book not found: " + dto.getBookId()));
 
+        if (dto.getCopyStatus() == CopyStatus.ISSUED) {
+            throw new BusinessRuleException(
+                    "New copies cannot be created with ISSUED status; issue a loan instead.");
+        }
+
         BookCopy copy = new BookCopy();
         copy.setBook(book);
         copy.setAccessionNumber(dto.getAccessionNumber());
@@ -110,6 +115,10 @@ public class BookCopyService {
         if (loanRepository.existsByCopyCopyIdAndLoanStatusIn(id, OPEN_LOAN_STATUSES)) {
             throw new BusinessRuleException(
                     "Cannot delete copy with an active loan: " + existing.getAccessionNumber());
+        }
+        if (loanRepository.existsByCopyCopyId(id)) {
+            throw new BusinessRuleException(
+                    "Cannot delete copy with loan history: " + existing.getAccessionNumber());
         }
         bookCopyRepository.delete(existing);
     }

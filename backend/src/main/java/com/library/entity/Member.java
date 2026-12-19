@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 @Entity
@@ -22,19 +23,23 @@ public class Member {
     private Long memberId;
 
     @NotBlank
+    @Size(max = 30)
     @Column(name = "membership_number", nullable = false, unique = true, length = 30)
     private String membershipNumber;
 
     @NotBlank
+    @Size(max = 150)
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
 
     @NotBlank
     @Email
+    @Size(max = 150)
     @Column(name = "email", nullable = false, unique = true, length = 150)
     private String email;
 
     @NotBlank
+    @Size(max = 20)
     @Column(name = "phone", nullable = false, length = 20)
     private String phone;
 
