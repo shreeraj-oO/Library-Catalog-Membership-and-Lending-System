@@ -27,24 +27,24 @@ public class GlobalExceptionHandler {
     // --- 1. Business Rule Errors ---
 
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity> handleNotFound(ResourceNotFoundException ex) {
+    public ResponseEntity<Map<String, Object>> handleNotFound(ResourceNotFoundException ex) {
         return buildBody(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
     @ExceptionHandler(DuplicateResourceException.class)
-    public ResponseEntity> handleDuplicate(DuplicateResourceException ex) {
+    public ResponseEntity<Map<String, Object>> handleDuplicate(DuplicateResourceException ex) {
         return buildBody(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(BusinessRuleException.class)
-    public ResponseEntity> handleBusinessRule(BusinessRuleException ex) {
+    public ResponseEntity<Map<String, Object>> handleBusinessRule(BusinessRuleException ex) {
         return buildBody(HttpStatus.valueOf(422), ex.getMessage());
     }
 
     // --- 2. Database / Persistence Errors ---
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity> handleDataIntegrity(DataIntegrityViolationException ex) {
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(DataIntegrityViolationException ex) {
         log.warn("Database constraint violation: {}", ex.getMostSpecificCause().getMessage());
         return buildBody(HttpStatus.CONFLICT, "Database constraint violation");
     }
@@ -52,7 +52,7 @@ public class GlobalExceptionHandler {
     // --- 3. HTTP / Request / Transport Errors ---
 
     @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity> handleStatusException(ResponseStatusException ex) {
+    public ResponseEntity<Map<String, Object>> handleStatusException(ResponseStatusException ex) {
         HttpStatusCode code = ex.getStatusCode();
         HttpStatus resolved = HttpStatus.resolve(code.value());
         String error = resolved != null ? resolved.getReasonPhrase() : code.toString();
@@ -67,7 +67,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity> handleValidation(MethodArgumentNotValidException ex) {
+    public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex) {
         String message = ex.getBindingResult().getFieldErrors().stream()
                 .map(err -> err.getField() + ": " + err.getDefaultMessage())
                 .collect(Collectors.joining(", "));
@@ -75,7 +75,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity> handleConstraintViolation(ConstraintViolationException ex) {
+    public ResponseEntity<Map<String, Object>> handleConstraintViolation(ConstraintViolationException ex) {
         String message = ex.getConstraintViolations().stream()
                 .map(v -> v.getPropertyPath() + ": " + v.getMessage())
                 .collect(Collectors.joining(", "));
@@ -83,23 +83,23 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity> handleUnreadableBody(HttpMessageNotReadableException ex) {
+    public ResponseEntity<Map<String, Object>> handleUnreadableBody(HttpMessageNotReadableException ex) {
         return buildBody(HttpStatus.BAD_REQUEST, "Malformed request body or invalid field value");
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+    public ResponseEntity<Map<String, Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         String message = ex.getName() + ": invalid value '" + ex.getValue() + "'";
         return buildBody(HttpStatus.BAD_REQUEST, message);
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity> handleUnexpected(Exception ex) {
+    public ResponseEntity<Map<String, Object>> handleUnexpected(Exception ex) {
         log.error("Unhandled exception", ex);
         return buildBody(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
     }
 
-    private ResponseEntity> buildBody(HttpStatus status, String message) {
+    private ResponseEntity<Map<String, Object>> buildBody(HttpStatus status, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("timestamp", Instant.now().toString());
         body.put("status", status.value());

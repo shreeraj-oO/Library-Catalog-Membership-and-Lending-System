@@ -1,4 +1,4 @@
-﻿package com.library.exception;
+package com.library.exception;
 
 public class DuplicateResourceException extends RuntimeException {
     public DuplicateResourceException(String message) {
