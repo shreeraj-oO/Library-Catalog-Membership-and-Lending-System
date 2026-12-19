@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
@@ -11,7 +12,7 @@ import { RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library-store';
 import { Book } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
-import { BranchItem, BranchLayoutResult, buildBookBranchLayout } from './book-branch-layout';
+import { BranchLayoutResult, MAX_BRANCH_BOOKS, buildBookBranchLayout } from './book-branch-layout';
 import { TreeRingCanvas } from './tree-ring-canvas';
 
 @Component({
@@ -20,13 +21,15 @@ import { TreeRingCanvas } from './tree-ring-canvas';
   imports: [RouterLink, TreeRingCanvas],
   templateUrl: './home.html',
   styleUrl: './home.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LibraryHome implements OnInit, OnDestroy {
   readonly store = inject(LibraryStore);
   private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly transition = inject(RingTransitionService);
 
-  hoveredBook: Book | null = null;
+  readonly hoveredBook = signal<Book | null>(null);
+  readonly hoveredCollection = signal(false);
   readonly scrollProgress = signal(0);
 
   private lastKey = '';
@@ -35,7 +38,7 @@ export class LibraryHome implements OnInit, OnDestroy {
     totalBooks: 0,
     shownBooks: 0,
     hiddenCount: 0,
-    maxBranches: 8,
+    maxBranches: MAX_BRANCH_BOOKS,
   };
   private touchLastY: number | null = null;
 
@@ -73,6 +76,8 @@ export class LibraryHome implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.hoveredBook.set(null);
+    this.hoveredCollection.set(false);
     const el = this.hostRef.nativeElement;
     window.removeEventListener('wheel', this.onWheelBound);
     el.removeEventListener('touchstart', this.onTouchStartBound);
@@ -98,19 +103,12 @@ export class LibraryHome implements OnInit, OnDestroy {
     return this.cachedLayout;
   }
 
-  isHighlighted(item: BranchItem): boolean {
-    return this.hoveredBook !== null && this.hoveredBook.bookId === item.bookId;
-  }
-
-  isDimmed(item: BranchItem): boolean {
-    return this.hoveredBook !== null && this.hoveredBook.bookId !== item.bookId;
-  }
-
-  setHovered(book: Book | null): void {
-    this.hoveredBook = book;
-  }
-
   openCatalogue(event: MouseEvent): void {
     this.transition.navigate('/books', event);
+  }
+
+  openBook(book: Book, event: MouseEvent): void {
+    const q = encodeURIComponent(book.title);
+    this.transition.navigate(`/books?search=${q}`, event);
   }
 }

@@ -1,4 +1,5 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library-store';
@@ -12,7 +13,6 @@ interface RecordRow {
   subtitle: string;
   status: string;
   fields: { label: string; value: string }[];
-  // Raw fields enabling exact granular filtering by date, month/day, shelf, condition, return state
   shelfLocation?: string;
   conditionNotes?: string | null;
   joinDate?: string;
@@ -23,11 +23,20 @@ interface RecordRow {
   expiryDate?: string;
 }
 
+/** Shared formatter instance avoids costly Intl.DateTimeFormat construction per row */
+const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
 @Component({
   selector: 'app-records',
   standalone: true,
   imports: [FormsModule, RouterLink],
   templateUrl: './records.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
     `
       :host {
@@ -44,26 +53,33 @@ export class Records {
   private readonly route = inject(ActivatedRoute);
   private readonly transition = inject(RingTransitionService);
 
-  readonly kind = this.route.snapshot.data['kind'] as RecordKind;
-  readonly title = this.route.snapshot.data['title'] as string;
-  readonly section = this.route.snapshot.data['section'] as string;
+  private readonly routeData = toSignal(this.route.data, {
+    initialValue: this.route.snapshot.data,
+  });
+
+  get kind(): RecordKind {
+    return this.routeData()['kind'] as RecordKind;
+  }
+  get title(): string {
+    return this.routeData()['title'] as string;
+  }
+  get section(): string {
+    return this.routeData()['section'] as string;
+  }
 
   search = '';
   status = 'All';
   showFilters = false;
 
-  // Copies filters
   shelfFilter = 'All';
   conditionQuery = '';
 
-  // Members date filters (including day/month e.g. "12th August" across any year)
   joinExactDate = '';
   joinFrom = '';
   joinTo = '';
   joinMonth = 'All';
   joinDay: number | null = null;
 
-  // Loans timeframe & return filters
   issuedFrom = '';
   issuedTo = '';
   dueBy = '';
@@ -71,7 +87,6 @@ export class Records {
   returnedTo = '';
   returnState: 'All' | 'RETURNED' | 'OPEN' = 'All';
 
-  // Reservations timeframe filters
   reservedFrom = '';
   reservedTo = '';
   expiresBy = '';
@@ -91,10 +106,20 @@ export class Records {
     { value: '12', label: 'December' },
   ];
 
-  get rows(): RecordRow[] {
-    switch (this.kind) {
+  private lastRowsKey = '';
+  private cachedRows: RecordRow[] = [];
+  private cachedStatuses: string[] = ['All'];
+  private cachedShelves: string[] = ['All'];
+
+  private refreshRowsIfNeeded(): void {
+    const kind = this.kind;
+    const key = `${kind}:${this.store.books.length}:${this.store.copies.length}:${this.store.members.length}:${this.store.loans.length}:${this.store.reservations.length}`;
+    if (key === this.lastRowsKey) return;
+    this.lastRowsKey = key;
+
+    switch (kind) {
       case 'copies':
-        return this.store.copies.map((copy) => ({
+        this.cachedRows = this.store.copies.map((copy) => ({
           key: copy.accessionNumber,
           title: this.store.bookTitle(copy.bookId),
           subtitle: copy.accessionNumber,
@@ -106,8 +131,9 @@ export class Records {
             { label: 'Condition', value: copy.conditionNotes || '—' },
           ],
         }));
+        break;
       case 'members':
-        return this.store.members.map((member) => ({
+        this.cachedRows = this.store.members.map((member) => ({
           key: member.membershipNumber,
           title: member.fullName,
           subtitle: member.membershipNumber,
@@ -116,11 +142,12 @@ export class Records {
           fields: [
             { label: 'Email', value: member.email },
             { label: 'Phone', value: member.phone },
-            { label: 'Joined', value: this.date(member.joinDate) },
+            { label: 'Joined', value: this.formatDate(member.joinDate) },
           ],
         }));
+        break;
       case 'loans':
-        return this.store.loans.map((loan) => ({
+        this.cachedRows = this.store.loans.map((loan) => ({
           key: loan.loanNumber,
           title: loan.loanNumber,
           subtitle: this.copyTitle(loan.copyId),
@@ -131,13 +158,16 @@ export class Records {
           fields: [
             { label: 'Member', value: this.store.memberName(loan.memberId) },
             { label: 'Copy', value: this.store.copyName(loan.copyId) },
-            { label: 'Issued', value: this.date(loan.issueDate) },
-            { label: 'Due', value: this.date(loan.dueDate) },
-            ...(loan.returnDate ? [{ label: 'Returned', value: this.date(loan.returnDate) }] : []),
+            { label: 'Issued', value: this.formatDate(loan.issueDate) },
+            { label: 'Due', value: this.formatDate(loan.dueDate) },
+            ...(loan.returnDate
+              ? [{ label: 'Returned', value: this.formatDate(loan.returnDate) }]
+              : []),
           ],
         }));
+        break;
       case 'reservations':
-        return this.store.reservations.map((reservation) => ({
+        this.cachedRows = this.store.reservations.map((reservation) => ({
           key: String(reservation.reservationId),
           title: this.store.bookTitle(reservation.bookId),
           subtitle: `Reservation #${reservation.reservationId}`,
@@ -146,29 +176,61 @@ export class Records {
           expiryDate: reservation.expiryDate,
           fields: [
             { label: 'Member', value: this.store.memberName(reservation.memberId) },
-            { label: 'Reserved', value: this.date(reservation.reservationDate) },
-            { label: 'Expires', value: this.date(reservation.expiryDate) },
+            { label: 'Reserved', value: this.formatDate(reservation.reservationDate) },
+            { label: 'Expires', value: this.formatDate(reservation.expiryDate) },
           ],
         }));
+        break;
     }
+
+    this.cachedStatuses = ['All', ...new Set(this.cachedRows.map((row) => row.status))];
+    this.cachedShelves = ['All', ...new Set(this.store.copies.map((c) => c.shelfLocation))].sort(
+      (a, b) => (a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b)),
+    );
+  }
+
+  get rows(): RecordRow[] {
+    this.refreshRowsIfNeeded();
+    return this.cachedRows;
   }
 
   get statuses(): string[] {
-    return ['All', ...new Set(this.rows.map((row) => row.status))];
+    this.refreshRowsIfNeeded();
+    return this.cachedStatuses;
   }
 
   get shelves(): string[] {
-    return ['All', ...new Set(this.store.copies.map((c) => c.shelfLocation))].sort((a, b) =>
-      a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b),
-    );
+    this.refreshRowsIfNeeded();
+    return this.cachedShelves;
+  }
+
+  get dateRangeWarning(): string | null {
+    if (this.kind === 'members' && this.joinFrom && this.joinTo && this.joinFrom > this.joinTo) {
+      return 'Joined from date is after joined to date.';
+    }
+    if (this.kind === 'loans') {
+      if (this.issuedFrom && this.issuedTo && this.issuedFrom > this.issuedTo) {
+        return 'Issued from date is after issued to date.';
+      }
+      if (this.returnedFrom && this.returnedTo && this.returnedFrom > this.returnedTo) {
+        return 'Returned from date is after returned to date.';
+      }
+    }
+    if (
+      this.kind === 'reservations' &&
+      this.reservedFrom &&
+      this.reservedTo &&
+      this.reservedFrom > this.reservedTo
+    ) {
+      return 'Reserved from date is after reserved to date.';
+    }
+    return null;
   }
 
   get activeFilterCount(): number {
     switch (this.kind) {
       case 'copies':
-        return (
-          (this.shelfFilter !== 'All' ? 1 : 0) + (this.conditionQuery.trim() ? 1 : 0)
-        );
+        return (this.shelfFilter !== 'All' ? 1 : 0) + (this.conditionQuery.trim() ? 1 : 0);
       case 'members':
         return (
           (this.joinExactDate ? 1 : 0) +
@@ -280,13 +342,8 @@ export class Records {
     return copy ? this.store.bookTitle(copy.bookId) : this.store.copyName(id);
   }
 
-  private date(value: string): string {
-    return new Intl.DateTimeFormat(undefined, {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(`${value}T00:00:00Z`));
+  private formatDate(value: string): string {
+    return DATE_FORMATTER.format(new Date(`${value}T00:00:00Z`));
   }
 
   goHome(event: MouseEvent): void {

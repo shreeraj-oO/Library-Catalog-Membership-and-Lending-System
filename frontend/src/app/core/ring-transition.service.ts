@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 export type TransitionPhase =
@@ -9,12 +9,16 @@ export type TransitionPhase =
   | 'returning-home';
 
 @Injectable({ providedIn: 'root' })
-export class RingTransitionService {
+export class RingTransitionService implements OnDestroy {
   private readonly router = inject(Router);
   readonly phase = signal<TransitionPhase>('idle');
 
   private busy = false;
   private timers: number[] = [];
+
+  ngOnDestroy(): void {
+    this.clearTimers();
+  }
 
   private isHomeUrl(url: string): boolean {
     const clean = url.split(/[?#]/)[0];
@@ -42,16 +46,16 @@ export class RingTransitionService {
    */
   navigate(targetPath: string, event?: MouseEvent): void {
     if (event) {
-      // Preserve middle-click, ctrl/cmd/shift-click new-tab behavior
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
       }
       event.preventDefault();
     }
 
-    const current = this.router.url.split(/[?#]/)[0];
+    const currentFull = this.router.url;
+    const current = currentFull.split(/[?#]/)[0];
     const target = targetPath.split(/[?#]/)[0];
-    if (current === target || (this.isHomeUrl(current) && this.isHomeUrl(target))) {
+    if (currentFull === targetPath || (this.isHomeUrl(current) && this.isHomeUrl(target))) {
       return;
     }
 
@@ -60,7 +64,6 @@ export class RingTransitionService {
     const fromHome = this.isHomeUrl(current);
     const toHome = this.isHomeUrl(target);
 
-    // Direct tab switch between two secondary pages or reduced motion: instant navigate
     if ((!fromHome && !toHome) || this.prefersReducedMotion()) {
       void this.router.navigateByUrl(targetPath);
       return;
@@ -69,37 +72,32 @@ export class RingTransitionService {
     this.clearTimers();
     this.busy = true;
 
-    if (fromHome && !toHome) {
-      // Zoom smoothly into the pith center dot of the tree rings, then expand new page out
-      this.phase.set('zooming-in');
+    const runSequence = (outPhase: TransitionPhase, outMs: number, inPhase: TransitionPhase) => {
+      this.phase.set(outPhase);
       this.timers.push(
         window.setTimeout(async () => {
-          await this.router.navigateByUrl(targetPath);
-          this.phase.set('entering-page');
-          this.timers.push(
-            window.setTimeout(() => {
-              this.phase.set('idle');
-              this.busy = false;
-            }, 390),
-          );
-        }, 430),
+          try {
+            await this.router.navigateByUrl(targetPath);
+            this.phase.set(inPhase);
+            this.timers.push(
+              window.setTimeout(() => {
+                this.phase.set('idle');
+                this.busy = false;
+              }, 390),
+            );
+          } catch {
+            this.phase.set('idle');
+            this.busy = false;
+          }
+        }, outMs),
       );
+    };
+
+    if (fromHome && !toHome) {
+      runSequence('zooming-in', 430, 'entering-page');
       return;
     }
 
-    // Fast zoom out converging the secondary page right back into the center dot of the tree rings
-    this.phase.set('zooming-out');
-    this.timers.push(
-      window.setTimeout(async () => {
-        await this.router.navigateByUrl(targetPath);
-        this.phase.set('returning-home');
-        this.timers.push(
-          window.setTimeout(() => {
-            this.phase.set('idle');
-            this.busy = false;
-          }, 390),
-        );
-      }, 270),
-    );
+    runSequence('zooming-out', 270, 'returning-home');
   }
 }

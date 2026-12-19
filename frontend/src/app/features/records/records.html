@@ -152,6 +152,10 @@
     </div>
   }
 
+  @if (dateRangeWarning; as warning) {
+    <p class="filter-range-warning" role="alert">{{ warning }}</p>
+  }
+
   <div class="record-scroll">
     <div class="record-list">
       @for (row of filteredRows; track row.key) {

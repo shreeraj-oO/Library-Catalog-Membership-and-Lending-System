@@ -8,7 +8,6 @@
 .archive-app {
   position: relative;
   height: 100svh;
-  max-height: 100svh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -16,48 +15,44 @@
   color: var(--ws-text);
 }
 
-/* Completely static cotton-rag parchment background — zero scroll movement anywhere */
-.parchment-backdrop {
+.parchment-backdrop,
+.workspace-paper-wash,
+.workspace-grain,
+.center-iris {
   position: fixed;
   inset: 0;
-  z-index: 0;
   pointer-events: none;
+}
+
+/* Static antique parchment with subtle warm brown tint — never scrolls */
+.parchment-backdrop {
+  z-index: 0;
   background-color: var(--parchment-base);
   background-image:
-    radial-gradient(ellipse at 50% 48%, rgba(208, 212, 200, 0.2), rgba(16, 46, 42, 0.16) 92%),
+    radial-gradient(ellipse at 50% 46%, rgba(226, 211, 185, 0.24), rgba(92, 68, 44, 0.22) 94%),
     url('/assets/parchment-tile.webp');
   background-repeat: no-repeat, repeat;
   background-size: cover, 640px 640px;
 }
 
-/* Secondary pages: multiply real rough parchment directly with deep sage-pine gradient
-   so cotton fibers and speckles punch right through instead of looking flat! */
+/* Darker forest-pine gradient multiplied directly over rough cotton-rag parchment */
 .workspace-paper-wash {
-  position: fixed;
-  inset: 0;
   z-index: 1;
-  pointer-events: none;
   background-image:
-    radial-gradient(ellipse at 50% 8%, #526e65 0%, #344a44 56%, #243530 100%),
+    radial-gradient(ellipse at 50% 8%, #3c544b 0%, #243630 56%, #17231f 100%),
     url('/assets/parchment-tile.webp');
   background-repeat: no-repeat, repeat;
   background-size: cover, 560px 560px;
   background-blend-mode: multiply;
-  opacity: 1;
   transition: opacity 380ms ease;
 }
 
-/* Crisp tactile paper-tooth overlay preserving the rough unbleached rag feel over the gradient */
 .workspace-grain {
-  position: fixed;
-  inset: 0;
   z-index: 2;
-  pointer-events: none;
-  background-image: url('/assets/parchment-tile.webp');
-  background-repeat: repeat;
+  background: url('/assets/parchment-tile.webp') repeat;
   background-size: 460px 460px;
   mix-blend-mode: soft-light;
-  filter: contrast(1.9) saturate(0.35);
+  filter: contrast(1.9) saturate(0.32);
   opacity: 0.72;
   transition: opacity 380ms ease;
 }
@@ -67,13 +62,9 @@
   opacity: 0;
 }
 
-/* Iris portal blooming out of/collapsing into the exact center dot of the tree ring */
 .center-iris {
-  position: fixed;
-  inset: 0;
   z-index: 15;
-  pointer-events: none;
-  background: radial-gradient(circle at 50% 50%, rgba(28, 46, 42, 0.94), rgba(36, 56, 50, 0.98) 65%);
+  background: radial-gradient(circle at 50% 50%, rgba(18, 30, 26, 0.96), rgba(22, 36, 31, 0.98) 65%);
   clip-path: circle(0% at 50% 50%);
   opacity: 0;
 }
@@ -93,14 +84,13 @@
   color: var(--parchment-ink);
 }
 
-/* Route transition choreography into / out of the tree-ring center dot */
 .archive-app[data-transition='zooming-in'] .archive-main {
   animation: zoomIntoRing 430ms cubic-bezier(0.55, 0.04, 0.25, 1) forwards;
 }
 
-.archive-app[data-transition='zooming-in'] .page-nav {
+.archive-app[data-transition='zooming-in'] .page-nav,
+.archive-app[data-transition='zooming-out'] .page-nav {
   opacity: 0;
-  transition: opacity 220ms ease;
 }
 
 .archive-app[data-transition='zooming-in'] .center-iris {
@@ -115,16 +105,10 @@
   animation: convergeToCenter 270ms cubic-bezier(0.45, 0, 0.85, 0.5) forwards;
 }
 
-.archive-app[data-transition='zooming-out'] .page-nav {
-  opacity: 0;
-  transition: opacity 150ms ease;
-}
-
 .archive-app[data-transition='returning-home'] .archive-main {
   animation: returnFromRing 390ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Bottom navigation: ← BACK pinned left on secondary pages, centered section links */
 .page-nav {
   flex-shrink: 0;
   position: relative;
@@ -133,19 +117,15 @@
   align-items: center;
   justify-content: center;
   padding: 15px clamp(16px, 3.2vw, 44px) calc(18px + env(safe-area-inset-bottom, 0px));
-  background: transparent;
   border-top: 1px solid var(--aged-dark-border);
-  transition: opacity 220ms ease;
+  transition: opacity 180ms ease;
 }
 
 .back-link {
   position: absolute;
   left: clamp(16px, 3.2vw, 44px);
   padding: 2px 6px 2px 0;
-  border: 0;
-  background: transparent;
   color: rgba(255, 255, 255, 0.9);
-  font-family: var(--font-sans);
   font-size: clamp(12px, 1vw, 14px);
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -171,9 +151,7 @@
 
 .nav-links a {
   padding: 2px 6px;
-  border: 0;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.8);
   font-family: var(--font-serif);
   font-size: clamp(19px, 1.65vw, 24px);
   font-weight: 600;
@@ -186,16 +164,15 @@
 }
 
 .nav-links a:hover {
-  color: #ffffff;
+  color: #fff;
   transform: translateY(-1px);
 }
 
 .nav-links a.active {
-  color: #ffffff;
+  color: #fff;
   text-shadow: 0 0 14px rgba(152, 222, 209, 0.35);
 }
 
-/* Home bottom nav: borderless over the static light parchment */
 .home-experience .page-nav {
   border-top: 0;
   padding: 16px clamp(16px, 4vw, 48px)
@@ -209,19 +186,12 @@
 .home-experience .nav-links a {
   color: var(--parchment-ink);
   font-size: clamp(22px, 2.05vw, 30px);
-  font-weight: 600;
-  letter-spacing: 0.02em;
   opacity: 0.92;
   text-shadow: none;
 }
 
 .home-experience .nav-links a:hover {
   color: var(--parchment-pine);
-  opacity: 1;
-}
-
-.home-experience .nav-links a.active {
-  color: var(--parchment-pine-hover);
   opacity: 1;
 }
 
@@ -232,23 +202,18 @@
     gap: 8px 14px;
     padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
   }
-
   .back-link {
     position: static;
   }
-
   .nav-links {
     gap: 6px 16px;
   }
-
   .nav-links a {
     font-size: 16px;
   }
-
   .home-experience .nav-links {
     gap: 8px 22px;
   }
-
   .home-experience .nav-links a {
     font-size: 20px;
   }

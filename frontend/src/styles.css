@@ -1,26 +1,26 @@
 :root {
-  /* Light aged parchment with subtle dark cyan-green archival tone (Home) */
-  --parchment-base: #b9beb4;
-  --parchment-ink: #0e2824;
-  --parchment-ink-soft: #1f3c37;
-  --parchment-ink-muted: #2d4c46;
-  --parchment-pine: #15534a;
-  --parchment-pine-hover: #0a3630;
+  /* Warm antique brownish aged parchment (Home) */
+  --parchment-base: #c7bba6;
+  --parchment-ink: #172822;
+  --parchment-ink-soft: #263d34;
+  --parchment-ink-muted: #3d4f43;
+  --parchment-pine: #154d42;
+  --parchment-pine-hover: #0a332b;
 
-  /* Soft aged deep sage-pine paper theme with crisp white text (Secondary Pages) */
-  --aged-dark-base: #364742;
-  --aged-dark-surface: rgba(31, 45, 41, 0.56);
-  --aged-dark-modal: rgba(36, 51, 47, 0.94);
-  --aged-dark-input: rgba(24, 36, 33, 0.52);
-  --aged-dark-row-hover: rgba(255, 255, 255, 0.065);
-  --aged-dark-border: rgba(246, 243, 236, 0.17);
-  --aged-dark-border-strong: rgba(246, 243, 236, 0.3);
+  /* Deeper aged forest-pine textured paper theme with crisp white text (Secondary Pages) */
+  --aged-dark-base: #22322d;
+  --aged-dark-surface: rgba(20, 32, 28, 0.62);
+  --aged-dark-modal: rgba(25, 38, 34, 0.96);
+  --aged-dark-input: rgba(16, 26, 23, 0.58);
+  --aged-dark-row-hover: rgba(255, 255, 255, 0.06);
+  --aged-dark-border: rgba(246, 243, 236, 0.16);
+  --aged-dark-border-strong: rgba(246, 243, 236, 0.28);
 
   --ws-text: #ffffff;
   --ws-text-secondary: rgba(255, 255, 255, 0.84);
   --ws-text-muted: rgba(255, 255, 255, 0.64);
-  --ws-accent: #2d6f64;
-  --ws-accent-hover: #255c53;
+  --ws-accent: #225e53;
+  --ws-accent-hover: #1b4d44;
   --ws-accent-bright: #98ded1;
 
   --status-active: #96ded1;
@@ -358,6 +358,17 @@ body.home-theme a:focus-visible {
   color: #ffffff;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.filter-range-warning {
+  margin: 0;
+  padding: 6px 12px;
+  color: #f4c6b5;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-style: italic;
+  border-bottom: 1px solid rgba(240, 168, 144, 0.25);
+  background: rgba(68, 34, 24, 0.26);
 }
 
 .primary-button {

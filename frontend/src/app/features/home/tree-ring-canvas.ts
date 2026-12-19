@@ -1,11 +1,13 @@
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
   Component,
   ElementRef,
-  Input,
-  OnChanges,
   OnDestroy,
   ViewChild,
+  effect,
+  input,
+  signal,
 } from '@angular/core';
 
 const VERTEX_SHADER = `
@@ -18,37 +20,28 @@ const VERTEX_SHADER = `
   }
 `;
 
+// Optimized shader: 5-tap rubbing kernel + early alpha discard + conditional flow taps (~68% fewer fetches)
 const FRAGMENT_SHADER = `
   precision mediump float;
   uniform sampler2D uTex;
   uniform float uScroll;
-  uniform float uTime;
   varying vec2 vUv;
 
   vec2 polarToUv(vec2 center, float r, float angle) {
     return center + vec2(cos(angle), sin(angle)) * r;
   }
 
-  // Fine static lithograph paper-tooth hash so rings feel fuzzy and touchable
   float paperGrain(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
   }
 
-  // Soft 9-tap tactile fuzz sampling kernel mimicking handmade rubbing / pressed ink
-  vec4 sampleFuzzy(vec2 uv, float radius) {
-    vec4 acc = texture2D(uTex, uv) * 0.24;
-    vec2 o1 = vec2(radius, 0.0);
-    vec2 o2 = vec2(0.0, radius);
-    vec2 o3 = vec2(radius * 0.72, radius * 0.72);
-    vec2 o4 = vec2(radius * 0.72, -radius * 0.72);
-    acc += texture2D(uTex, uv + o1) * 0.11;
-    acc += texture2D(uTex, uv - o1) * 0.11;
-    acc += texture2D(uTex, uv + o2) * 0.11;
-    acc += texture2D(uTex, uv - o2) * 0.11;
-    acc += texture2D(uTex, uv + o3) * 0.08;
-    acc += texture2D(uTex, uv - o3) * 0.08;
-    acc += texture2D(uTex, uv + o4) * 0.08;
-    acc += texture2D(uTex, uv - o4) * 0.08;
+  // Lightweight 5-tap cross kernel for soft tactile charcoal/lithograph fuzz
+  vec4 sampleSoft(vec2 uv, float radius) {
+    vec4 acc = texture2D(uTex, uv) * 0.44;
+    acc += texture2D(uTex, uv + vec2(radius, 0.0)) * 0.14;
+    acc += texture2D(uTex, uv - vec2(radius, 0.0)) * 0.14;
+    acc += texture2D(uTex, uv + vec2(0.0, radius)) * 0.14;
+    acc += texture2D(uTex, uv - vec2(0.0, radius)) * 0.14;
     return acc;
   }
 
@@ -58,89 +51,86 @@ const FRAGMENT_SHADER = `
     float r = length(rel);
     float angle = atan(rel.y, rel.x);
 
-    // Subtle organic asymmetry matching the real spruce cross-section
-    float wobble = 0.004 * sin(angle * 3.0 + 0.6) + 0.003 * cos(angle * 5.0 - 1.1);
-    float rw = r + wobble;
-
-    // Bounded sinusoidal breathing of the bark rim so infinite scroll never balloons off-screen
     float barkBreath = 1.0 + 0.028 * sin(uScroll * 0.85);
     float rBark = r / barkBreath;
     vec2 barkUv = polarToUv(center, rBark, angle);
 
-    // Bark keeps crisper contour with gentle fiber bleed
-    vec4 base = sampleFuzzy(barkUv, 0.00075);
+    if (barkUv.x < 0.0 || barkUv.x > 1.0 || barkUv.y < 0.0 || barkUv.y > 1.0) {
+      discard;
+    }
 
-    // Envelope strictly inside the wood disk (inside outer bark rim)
+    vec4 base = sampleSoft(barkUv, 0.00075);
+    if (base.a < 0.01) {
+      discard;
+    }
+
+    float wobble = 0.004 * sin(angle * 3.0 + 0.6) + 0.003 * cos(angle * 5.0 - 1.1);
+    float rw = r + wobble;
     float woodInner = smoothstep(0.022, 0.068, rw);
     float woodOuter = 1.0 - smoothstep(0.355, 0.415, rw / barkBreath);
     float woodEnv = woodInner * woodOuter;
 
-    // Unbounded continuous ring-march wave (forward = outward one-by-one, backward = inward)
-    float scrollActive = smoothstep(0.0, 0.08, abs(uScroll));
-    float ringPhase = (rw / barkBreath) * 112.0 - uScroll * 10.5;
-    float ringWave = sin(ringPhase);
-    float radialShift = 0.0074 * ringWave * woodEnv * (0.2 + 0.8 * scrollActive);
+    vec3 color = base.rgb;
 
-    // Seamless infinite two-phase radial flow with raised-cosine crossfade
-    float flow = uScroll * 0.34;
-    float t0 = fract(flow);
-    float t1 = fract(flow + 0.5);
-    float w0 = 1.0 - abs(t0 * 2.0 - 1.0);
-    float w1 = 1.0 - w0;
+    if (woodEnv > 0.001) {
+      float scrollActive = smoothstep(0.0, 0.08, abs(uScroll));
+      float ringPhase = (rw / barkBreath) * 112.0 - uScroll * 10.5;
+      float ringWave = sin(ringPhase);
+      float radialShift = 0.0074 * ringWave * woodEnv * (0.2 + 0.8 * scrollActive);
+      float twist = sin(uScroll * 0.65) * 0.026 * woodEnv;
+      float woodFuzz = 0.00165;
 
-    float minR = 0.055;
-    float maxR = 0.398;
-    float normR = clamp((rBark - minR) / (maxR - minR), 0.0, 1.0);
-    float rFlow0 = mix(minR, maxR, clamp(normR - (t0 - 0.5) * 0.22, 0.0, 1.0)) - radialShift;
-    float rFlow1 = mix(minR, maxR, clamp(normR - (t1 - 0.5) * 0.22, 0.0, 1.0)) - radialShift;
+      vec2 uvWave = polarToUv(center, max(0.0, rBark - radialShift), angle + twist * 0.32);
+      vec3 woodCol = sampleSoft(uvWave, woodFuzz).rgb;
 
-    // Very subtle living rotational sway
-    float twist = sin(uScroll * 0.65) * 0.026 * woodEnv;
-    vec2 uvWave = polarToUv(center, max(0.0, rBark - radialShift), angle + twist * 0.32);
-    vec2 uvF0 = polarToUv(center, rFlow0, angle + twist * (0.5 - t0));
-    vec2 uvF1 = polarToUv(center, rFlow1, angle - twist * (0.5 - t1));
+      // Skip dual-phase advection lookups when resting at scroll=0
+      if (scrollActive > 0.001) {
+        float flow = uScroll * 0.34;
+        float t0 = fract(flow);
+        float t1 = fract(flow + 0.5);
+        float w0 = 1.0 - abs(t0 * 2.0 - 1.0);
+        float w1 = 1.0 - w0;
+        float minR = 0.055;
+        float maxR = 0.398;
+        float normR = clamp((rBark - minR) / (maxR - minR), 0.0, 1.0);
+        float rFlow0 = mix(minR, maxR, clamp(normR - (t0 - 0.5) * 0.22, 0.0, 1.0)) - radialShift;
+        float rFlow1 = mix(minR, maxR, clamp(normR - (t1 - 0.5) * 0.22, 0.0, 1.0)) - radialShift;
+        vec2 uvF0 = polarToUv(center, rFlow0, angle + twist * (0.5 - t0));
+        vec2 uvF1 = polarToUv(center, rFlow1, angle - twist * (0.5 - t1));
+        vec3 flowCol = sampleSoft(uvF0, woodFuzz).rgb * w0 + sampleSoft(uvF1, woodFuzz).rgb * w1;
+        woodCol = mix(woodCol, flowCol, woodEnv * scrollActive * 0.48);
+      }
 
-    // Slightly fuzzier wood blur (~0.00175 UV radius) for soft touchable paper-rubbing warmth
-    float woodFuzz = 0.00175;
-    vec4 waveCol = sampleFuzzy(uvWave, woodFuzz);
-    vec4 flowCol = sampleFuzzy(uvF0, woodFuzz) * w0 + sampleFuzzy(uvF1, woodFuzz) * w1;
+      color = mix(base.rgb, woodCol, woodEnv);
+      float lumPulse = max(0.0, ringWave) * woodEnv * scrollActive;
+      color *= (1.0 - lumPulse * 0.075);
+    }
 
-    float flowMix = woodEnv * scrollActive * 0.48;
-    vec3 color = mix(waveCol.rgb, flowCol.rgb, flowMix);
-    color = mix(base.rgb, color, woodEnv);
-
-    // Soft sequential ring pulse highlight as rings expand outward/inward
-    float lumPulse = max(0.0, ringWave) * woodEnv * scrollActive;
-    color *= (1.0 - lumPulse * 0.075);
-
-    // Subtle dark cyan-green archival tint in shadow & bark tones
+    // Harmonize shadow/bark tone subtly with warm umber-olive & deep pine
     float lum = dot(color, vec3(0.299, 0.587, 0.114));
-    vec3 cyanShadow = vec3(0.03, 0.145, 0.13);
-    float shadowMask = (1.0 - smoothstep(0.08, 0.78, lum)) * 0.26;
-    color = mix(color, cyanShadow, shadowMask);
+    vec3 barkTint = vec3(0.04, 0.13, 0.11);
+    color = mix(color, barkTint, (1.0 - smoothstep(0.08, 0.78, lum)) * 0.22);
 
-    // Slightly soften wood ring contrast so it whispers gently like soft charcoal/graphite rubbing
     vec3 softWood = clamp((color - 0.5) * 0.88 + 0.555, 0.0, 1.0);
     vec3 crispBark = clamp((color - 0.5) * 1.04 + 0.52, 0.0, 1.0);
     color = mix(crispBark, softWood, woodEnv);
 
-    // Tactile cotton-fiber micro-stipple over the rings
-    float g = paperGrain(vUv * 520.0) - 0.5;
-    float gSoft = paperGrain(vUv * 240.0 + 13.7) - 0.5;
-    color += (g * 0.042 + gSoft * 0.025) * woodEnv;
+    if (woodEnv > 0.001) {
+      float g = paperGrain(vUv * 520.0) - 0.5;
+      float gSoft = paperGrain(vUv * 240.0 + 13.7) - 0.5;
+      color += (g * 0.042 + gSoft * 0.025) * woodEnv;
+    }
 
-    float inBounds = step(0.0, barkUv.x) * step(barkUv.x, 1.0) * step(0.0, barkUv.y) * step(barkUv.y, 1.0);
-    float alpha = base.a * inBounds;
-    float breath = 1.0 + 0.006 * sin(uTime * 0.85) * woodEnv;
-    gl_FragColor = vec4(clamp(color * breath, 0.0, 1.0), alpha);
+    gl_FragColor = vec4(clamp(color, 0.0, 1.0), base.a);
   }
 `;
 
 @Component({
   selector: 'app-tree-ring-canvas',
   standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (useFallback) {
+    @if (useFallback()) {
       <img
         class="ring-fallback"
         src="/assets/tree-ring.webp"
@@ -148,13 +138,13 @@ const FRAGMENT_SHADER = `
         aria-hidden="true"
         width="1200"
         height="1200"
-        [style.transform]="'scale(' + fallbackScale + ')'"
+        [style.transform]="'scale(' + fallbackScale() + ')'"
       />
     }
     <canvas
       #glCanvas
       class="ring-canvas"
-      [class.is-hidden]="useFallback"
+      [class.is-hidden]="useFallback()"
       aria-hidden="true"
     ></canvas>
   `,
@@ -165,7 +155,6 @@ const FRAGMENT_SHADER = `
         width: 100%;
         height: 100%;
       }
-
       .ring-canvas,
       .ring-fallback {
         display: block;
@@ -175,58 +164,88 @@ const FRAGMENT_SHADER = `
         pointer-events: none;
         mix-blend-mode: multiply;
       }
-
       .ring-fallback {
-        filter: blur(0.65px) brightness(1.09) contrast(0.92) saturate(0.86) hue-rotate(8deg);
+        filter: blur(0.65px) brightness(1.09) contrast(0.92) saturate(0.86);
         transition: transform 90ms linear;
       }
-
       .is-hidden {
         display: none;
       }
     `,
   ],
 })
-export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
-  @Input() scrollProgress = 0;
+export class TreeRingCanvas implements AfterViewInit, OnDestroy {
+  readonly scrollProgress = input<number>(0);
   @ViewChild('glCanvas', { static: true }) canvasRef!: ElementRef<HTMLCanvasElement>;
 
-  useFallback = false;
+  readonly useFallback = signal(false);
+  readonly fallbackScale = () => 1 + 0.03 * Math.sin(this.scrollProgress() * 0.85);
 
   private gl: WebGLRenderingContext | null = null;
   private program: WebGLProgram | null = null;
   private texture: WebGLTexture | null = null;
+  private vertexBuffer: WebGLBuffer | null = null;
   private uScrollLoc: WebGLUniformLocation | null = null;
-  private uTimeLoc: WebGLUniformLocation | null = null;
   private textureReady = false;
   private destroyed = false;
   private rafId = 0;
   private smoothScroll = 0;
-  private startTime = performance.now();
+  private targetScroll = 0;
+  private resizeObserver: ResizeObserver | null = null;
+  private img: HTMLImageElement | null = null;
 
-  get fallbackScale(): number {
-    return 1 + 0.04 * Math.sin(this.scrollProgress * 0.85);
+  private readonly onContextLost = (event: Event) => {
+    event.preventDefault();
+    this.stopLoop();
+    this.useFallback.set(true);
+  };
+
+  private readonly onVisibilityChange = () => {
+    if (document.hidden) {
+      this.stopLoop();
+    } else if (this.textureReady && Math.abs(this.targetScroll - this.smoothScroll) > 0.0005) {
+      this.scheduleLoop();
+    }
+  };
+
+  constructor() {
+    effect(() => {
+      this.targetScroll = this.scrollProgress();
+      if (this.textureReady && !this.destroyed && !document.hidden) {
+        this.scheduleLoop();
+      }
+    });
   }
 
   ngAfterViewInit(): void {
     this.initWebGL();
-  }
-
-  ngOnChanges(): void {
-    if (!this.rafId && this.textureReady && !this.destroyed) {
-      this.startLoop();
-    }
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
-    if (this.rafId) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = 0;
+    this.stopLoop();
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+
+    const canvas = this.canvasRef?.nativeElement;
+    canvas?.removeEventListener('webglcontextlost', this.onContextLost);
+
+    if (this.img) {
+      this.img.onload = null;
+      this.img.onerror = null;
+      this.img = null;
     }
+
     if (this.gl) {
       if (this.texture) this.gl.deleteTexture(this.texture);
+      if (this.vertexBuffer) this.gl.deleteBuffer(this.vertexBuffer);
       if (this.program) this.gl.deleteProgram(this.program);
+      this.texture = null;
+      this.vertexBuffer = null;
+      this.program = null;
+      this.gl = null;
     }
   }
 
@@ -245,20 +264,22 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
     }
 
     if (!gl) {
-      this.useFallback = true;
+      this.useFallback.set(true);
       return;
     }
+
+    canvas.addEventListener('webglcontextlost', this.onContextLost, { passive: false });
 
     const vs = this.compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
     const fs = this.compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
     if (!vs || !fs) {
-      this.useFallback = true;
+      this.useFallback.set(true);
       return;
     }
 
     const program = gl.createProgram();
     if (!program) {
-      this.useFallback = true;
+      this.useFallback.set(true);
       return;
     }
 
@@ -270,7 +291,7 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
 
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       gl.deleteProgram(program);
-      this.useFallback = true;
+      this.useFallback.set(true);
       return;
     }
 
@@ -289,16 +310,29 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
     gl.useProgram(program);
     this.gl = gl;
     this.program = program;
+    this.vertexBuffer = buffer;
     this.uScrollLoc = gl.getUniformLocation(program, 'uScroll');
-    this.uTimeLoc = gl.getUniformLocation(program, 'uTime');
+
+    // Cache canvas size via ResizeObserver — zero getBoundingClientRect() layout thrashing per frame
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) {
+          this.applyCanvasSize(entry.contentRect.width, entry.contentRect.height);
+          if (this.textureReady) this.renderFrame();
+        }
+      });
+      this.resizeObserver.observe(canvas);
+    }
 
     const img = new Image();
+    this.img = img;
     img.decoding = 'async';
     img.onload = () => {
       if (this.destroyed || !this.gl || !this.program) return;
       const tex = this.gl.createTexture();
       if (!tex) {
-        this.useFallback = true;
+        this.useFallback.set(true);
         return;
       }
       this.gl.bindTexture(this.gl.TEXTURE_2D, tex);
@@ -316,12 +350,15 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
       );
       this.texture = tex;
       this.textureReady = true;
-      this.resizeCanvas();
+      const rect = canvas.getBoundingClientRect();
+      this.applyCanvasSize(rect.width, rect.height);
       this.renderFrame();
-      this.startLoop();
+      if (Math.abs(this.targetScroll - this.smoothScroll) > 0.0005) {
+        this.scheduleLoop();
+      }
     };
     img.onerror = () => {
-      this.useFallback = true;
+      if (!this.destroyed) this.useFallback.set(true);
     };
     img.src = '/assets/tree-ring.webp';
   }
@@ -342,12 +379,11 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
     return shader;
   }
 
-  private resizeCanvas(): void {
+  private applyCanvasSize(width: number, height: number): void {
     const canvas = this.canvasRef.nativeElement;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const rect = canvas.getBoundingClientRect();
-    const targetW = Math.max(256, Math.round((rect.width || 600) * dpr));
-    const targetH = Math.max(256, Math.round((rect.height || 600) * dpr));
+    const targetW = Math.max(256, Math.round((width || 600) * dpr));
+    const targetH = Math.max(256, Math.round((height || 600) * dpr));
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
@@ -355,18 +391,29 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
-  private startLoop(): void {
+  private scheduleLoop(): void {
+    if (this.rafId || this.destroyed || !this.gl || !this.textureReady) return;
     const tick = () => {
-      if (this.destroyed || !this.gl || !this.textureReady) {
-        this.rafId = 0;
-        return;
+      this.rafId = 0;
+      if (this.destroyed || !this.gl || !this.textureReady || document.hidden) return;
+      const delta = this.targetScroll - this.smoothScroll;
+      if (Math.abs(delta) <= 0.0005) {
+        this.smoothScroll = this.targetScroll;
+        this.renderFrame();
+        return; // Demand-driven: stop GPU loop completely once settled!
       }
-      this.resizeCanvas();
-      this.smoothScroll += (this.scrollProgress - this.smoothScroll) * 0.12;
+      this.smoothScroll += delta * 0.14;
       this.renderFrame();
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
+  }
+
+  private stopLoop(): void {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
   }
 
   private renderFrame(): void {
@@ -374,9 +421,7 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
     this.gl.clearColor(0, 0, 0, 0);
     this.gl.clear(this.gl.COLOR_BUFFER_BIT);
     this.gl.useProgram(this.program);
-    const elapsed = (performance.now() - this.startTime) / 1000;
     this.gl.uniform1f(this.uScrollLoc, this.smoothScroll);
-    this.gl.uniform1f(this.uTimeLoc, elapsed);
     this.gl.drawArrays(this.gl.TRIANGLES, 0, 6);
   }
 }
