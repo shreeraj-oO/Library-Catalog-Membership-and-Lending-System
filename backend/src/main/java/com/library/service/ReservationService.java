@@ -6,13 +6,14 @@ import com.library.entity.Member;
 import com.library.entity.Member.MemberStatus;
 import com.library.entity.Reservation;
 import com.library.entity.Reservation.ReservationStatus;
+import com.library.exception.BusinessRuleException;
+import com.library.exception.DuplicateResourceException;
+import com.library.exception.ResourceNotFoundException;
 import com.library.repository.BookRepository;
 import com.library.repository.MemberRepository;
 import com.library.repository.ReservationRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -58,25 +59,22 @@ public class ReservationService {
     @Transactional
     public ReservationDto create(ReservationDto dto) {
         if (dto.getExpiryDate().isBefore(dto.getReservationDate())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "expiryDate cannot be before reservationDate.");
+            throw new BusinessRuleException("expiryDate cannot be before reservationDate.");
         }
 
         Book book = bookRepository.findById(dto.getBookId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Book not found: " + dto.getBookId()));
+                .orElseThrow(() -> new ResourceNotFoundException("Book not found: " + dto.getBookId()));
 
         Member member = memberRepository.findById(dto.getMemberId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found: " + dto.getMemberId()));
+                .orElseThrow(() -> new ResourceNotFoundException("Member not found: " + dto.getMemberId()));
 
         if (member.getMemberStatus() != MemberStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Member is not ACTIVE: " + member.getMembershipNumber());
+            throw new BusinessRuleException("Member is not ACTIVE: " + member.getMembershipNumber());
         }
 
         if (reservationRepository.existsByBookBookIdAndMemberMemberIdAndReservationStatus(
                 book.getBookId(), member.getMemberId(), ReservationStatus.ACTIVE)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Member already has an active reservation for this book.");
+            throw new DuplicateResourceException("Member already has an active reservation for this book.");
         }
 
         Reservation reservation = new Reservation();
@@ -93,8 +91,7 @@ public class ReservationService {
     @Transactional
     public ReservationDto update(Long id, ReservationDto dto) {
         if (dto.getExpiryDate().isBefore(dto.getReservationDate())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "expiryDate cannot be before reservationDate.");
+            throw new BusinessRuleException("expiryDate cannot be before reservationDate.");
         }
 
         Reservation existing = findReservationOrThrow(id);
@@ -115,7 +112,7 @@ public class ReservationService {
 
     private Reservation findReservationOrThrow(Long id) {
         return reservationRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reservation not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Reservation not found: " + id));
     }
 
     private ReservationDto toDto(Reservation reservation) {

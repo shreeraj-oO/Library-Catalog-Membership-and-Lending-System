@@ -3,12 +3,13 @@ package com.library.service;
 import com.library.entity.Loan.LoanStatus;
 import com.library.entity.Member;
 import com.library.entity.Member.MemberStatus;
+import com.library.exception.BusinessRuleException;
+import com.library.exception.DuplicateResourceException;
+import com.library.exception.ResourceNotFoundException;
 import com.library.repository.LoanRepository;
 import com.library.repository.MemberRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -46,17 +47,17 @@ public class MemberService {
     @Transactional(readOnly = true)
     public Member getById(Long id) {
         return memberRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Member not found: " + id));
     }
 
     @Transactional
     public Member create(Member member) {
         if (memberRepository.existsByMembershipNumber(member.getMembershipNumber())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new DuplicateResourceException(
                     "Membership number already exists: " + member.getMembershipNumber());
         }
         if (memberRepository.existsByEmail(member.getEmail())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists: " + member.getEmail());
+            throw new DuplicateResourceException("Email already exists: " + member.getEmail());
         }
         member.setMemberId(null);
         if (member.getJoinDate() == null) {
@@ -73,11 +74,11 @@ public class MemberService {
         Member existing = getById(id);
 
         if (memberRepository.existsByMembershipNumberAndMemberIdNot(updated.getMembershipNumber(), id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new DuplicateResourceException(
                     "Membership number already exists: " + updated.getMembershipNumber());
         }
         if (memberRepository.existsByEmailAndMemberIdNot(updated.getEmail(), id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists: " + updated.getEmail());
+            throw new DuplicateResourceException("Email already exists: " + updated.getEmail());
         }
 
         existing.setMembershipNumber(updated.getMembershipNumber());
@@ -98,7 +99,7 @@ public class MemberService {
     public void delete(Long id) {
         Member existing = getById(id);
         if (loanRepository.existsByMemberMemberIdAndLoanStatusIn(id, OPEN_LOAN_STATUSES)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new BusinessRuleException(
                     "Cannot delete member with active loans: " + existing.getMembershipNumber());
         }
         memberRepository.delete(existing);

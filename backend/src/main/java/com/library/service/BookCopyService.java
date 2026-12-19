@@ -5,13 +5,14 @@ import com.library.entity.Book;
 import com.library.entity.BookCopy;
 import com.library.entity.BookCopy.CopyStatus;
 import com.library.entity.Loan.LoanStatus;
+import com.library.exception.BusinessRuleException;
+import com.library.exception.DuplicateResourceException;
+import com.library.exception.ResourceNotFoundException;
 import com.library.repository.BookCopyRepository;
 import com.library.repository.BookRepository;
 import com.library.repository.LoanRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -55,12 +56,12 @@ public class BookCopyService {
     @Transactional
     public BookCopyDto create(BookCopyDto dto) {
         if (bookCopyRepository.existsByAccessionNumber(dto.getAccessionNumber())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new DuplicateResourceException(
                     "Accession number already exists: " + dto.getAccessionNumber());
         }
 
         Book book = bookRepository.findById(dto.getBookId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Book not found: " + dto.getBookId()));
+                .orElseThrow(() -> new ResourceNotFoundException("Book not found: " + dto.getBookId()));
 
         BookCopy copy = new BookCopy();
         copy.setBook(book);
@@ -77,13 +78,13 @@ public class BookCopyService {
         BookCopy existing = findCopyOrThrow(id);
 
         if (bookCopyRepository.existsByAccessionNumberAndCopyIdNot(dto.getAccessionNumber(), id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new DuplicateResourceException(
                     "Accession number already exists: " + dto.getAccessionNumber());
         }
 
         if (!existing.getBook().getBookId().equals(dto.getBookId())) {
             Book book = bookRepository.findById(dto.getBookId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Book not found: " + dto.getBookId()));
+                    .orElseThrow(() -> new ResourceNotFoundException("Book not found: " + dto.getBookId()));
             existing.setBook(book);
         }
 
@@ -93,7 +94,7 @@ public class BookCopyService {
             if (existing.getCopyStatus() == CopyStatus.ISSUED
                     && dto.getCopyStatus() != CopyStatus.ISSUED
                     && loanRepository.existsByCopyCopyIdAndLoanStatusIn(id, OPEN_LOAN_STATUSES)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                throw new BusinessRuleException(
                         "Return the active loan before changing copy status: " + existing.getAccessionNumber());
             }
             existing.setCopyStatus(dto.getCopyStatus());
@@ -107,7 +108,7 @@ public class BookCopyService {
     public void delete(Long id) {
         BookCopy existing = findCopyOrThrow(id);
         if (loanRepository.existsByCopyCopyIdAndLoanStatusIn(id, OPEN_LOAN_STATUSES)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new BusinessRuleException(
                     "Cannot delete copy with an active loan: " + existing.getAccessionNumber());
         }
         bookCopyRepository.delete(existing);
@@ -115,7 +116,7 @@ public class BookCopyService {
 
     private BookCopy findCopyOrThrow(Long id) {
         return bookCopyRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "BookCopy not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("BookCopy not found: " + id));
     }
 
     private BookCopyDto toDto(BookCopy copy) {

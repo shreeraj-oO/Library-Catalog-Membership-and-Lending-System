@@ -2,13 +2,14 @@
 package com.library.service;
 
 import com.library.entity.Book;
+import com.library.exception.BusinessRuleException;
+import com.library.exception.DuplicateResourceException;
+import com.library.exception.ResourceNotFoundException;
 import com.library.repository.BookCopyRepository;
 import com.library.repository.BookRepository;
 import com.library.repository.ReservationRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -48,13 +49,13 @@ public class BookService {
     @Transactional(readOnly = true)
     public Book getById(Long id) {
         return bookRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Book not found: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Book not found: " + id));
     }
 
     @Transactional
     public Book create(Book book) {
         if (bookRepository.existsByIsbn(book.getIsbn())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "ISBN already exists: " + book.getIsbn());
+            throw new DuplicateResourceException("ISBN already exists: " + book.getIsbn());
         }
         book.setBookId(null);
         return bookRepository.save(book);
@@ -64,7 +65,7 @@ public class BookService {
     public Book update(Long id, Book updated) {
         Book existing = getById(id);
         if (bookRepository.existsByIsbnAndBookIdNot(updated.getIsbn(), id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "ISBN already exists: " + updated.getIsbn());
+            throw new DuplicateResourceException("ISBN already exists: " + updated.getIsbn());
         }
         existing.setIsbn(updated.getIsbn());
         existing.setTitle(updated.getTitle());
@@ -79,14 +80,13 @@ public class BookService {
     public void delete(Long id) {
         Book existing = getById(id);
         if (bookCopyRepository.existsByBookBookId(id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new BusinessRuleException(
                     "Cannot delete book while physical copies exist: " + existing.getTitle());
         }
         if (reservationRepository.existsByBookBookId(id)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new BusinessRuleException(
                     "Cannot delete book while reservations exist: " + existing.getTitle());
         }
         bookRepository.delete(existing);
     }
 }
-
