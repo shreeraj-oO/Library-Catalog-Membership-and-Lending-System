@@ -95,11 +95,20 @@ public class ReservationService {
         }
 
         Reservation existing = findReservationOrThrow(id);
+        ReservationStatus nextStatus = dto.getReservationStatus() != null
+                ? dto.getReservationStatus()
+                : existing.getReservationStatus();
+        if (nextStatus == ReservationStatus.ACTIVE
+                && reservationRepository.existsByBookBookIdAndMemberMemberIdAndReservationStatusAndReservationIdNot(
+                        existing.getBook().getBookId(),
+                        existing.getMember().getMemberId(),
+                        ReservationStatus.ACTIVE,
+                        id)) {
+            throw new DuplicateResourceException("Member already has an active reservation for this book.");
+        }
         existing.setReservationDate(dto.getReservationDate());
         existing.setExpiryDate(dto.getExpiryDate());
-        if (dto.getReservationStatus() != null) {
-            existing.setReservationStatus(dto.getReservationStatus());
-        }
+        existing.setReservationStatus(nextStatus);
 
         return toDto(reservationRepository.save(existing));
     }

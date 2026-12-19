@@ -3,6 +3,7 @@ package com.library.dto;
 import com.library.entity.BookCopy.CopyStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 public class BookCopyDto {
 
@@ -12,13 +13,16 @@ public class BookCopyDto {
     private Long bookId;
 
     @NotBlank
+    @Size(max = 40)
     private String accessionNumber;
 
     @NotBlank
+    @Size(max = 50)
     private String shelfLocation;
 
     private CopyStatus copyStatus;
 
+    @Size(max = 255)
     private String conditionNotes;
 
     public BookCopyDto() {

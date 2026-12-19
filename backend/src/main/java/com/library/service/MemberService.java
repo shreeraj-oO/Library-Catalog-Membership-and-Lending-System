@@ -3,11 +3,13 @@ package com.library.service;
 import com.library.entity.Loan.LoanStatus;
 import com.library.entity.Member;
 import com.library.entity.Member.MemberStatus;
+import com.library.entity.Reservation.ReservationStatus;
 import com.library.exception.BusinessRuleException;
 import com.library.exception.DuplicateResourceException;
 import com.library.exception.ResourceNotFoundException;
 import com.library.repository.LoanRepository;
 import com.library.repository.MemberRepository;
+import com.library.repository.ReservationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,10 +23,14 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final LoanRepository loanRepository;
+    private final ReservationRepository reservationRepository;
 
-    public MemberService(MemberRepository memberRepository, LoanRepository loanRepository) {
+    public MemberService(MemberRepository memberRepository,
+                         LoanRepository loanRepository,
+                         ReservationRepository reservationRepository) {
         this.memberRepository = memberRepository;
         this.loanRepository = loanRepository;
+        this.reservationRepository = reservationRepository;
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +107,18 @@ public class MemberService {
         if (loanRepository.existsByMemberMemberIdAndLoanStatusIn(id, OPEN_LOAN_STATUSES)) {
             throw new BusinessRuleException(
                     "Cannot delete member with active loans: " + existing.getMembershipNumber());
+        }
+        if (loanRepository.existsByMemberMemberId(id)) {
+            throw new BusinessRuleException(
+                    "Cannot delete member with loan history (deactivate instead): " + existing.getMembershipNumber());
+        }
+        if (reservationRepository.existsByMemberMemberIdAndReservationStatus(id, ReservationStatus.ACTIVE)) {
+            throw new BusinessRuleException(
+                    "Cannot delete member with active reservations: " + existing.getMembershipNumber());
+        }
+        if (reservationRepository.existsByMemberMemberId(id)) {
+            throw new BusinessRuleException(
+                    "Cannot delete member with reservation history (deactivate instead): " + existing.getMembershipNumber());
         }
         memberRepository.delete(existing);
     }
