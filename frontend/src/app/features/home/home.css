@@ -1,26 +1,22 @@
 :host {
-  display: block;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
   width: 100%;
+  touch-action: none;
 }
 
-/* Tall scroll runway drives the real WebGL tree-ring growth expansion smoothly */
-.scroll-runway {
+.ring-stage-fixed {
   position: relative;
-  height: 300svh;
-  width: 100%;
-}
-
-.ring-stage-sticky {
-  position: sticky;
-  top: 0;
-  height: 100svh;
+  flex: 1 1 0;
+  min-height: 0;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: clamp(50px, 7.5svh, 80px) clamp(16px, 3vw, 40px) clamp(62px, 9svh, 90px);
+  padding: clamp(50px, 7.5svh, 80px) clamp(16px, 3vw, 40px) clamp(4px, 1svh, 12px);
 }
 
 .ring-stage {
@@ -40,7 +36,6 @@
   pointer-events: none;
 }
 
-/* Bigger, thicker, gentler-curve top heading button -> /books */
 .collection-arc-link {
   cursor: pointer;
   pointer-events: auto;
@@ -67,22 +62,17 @@
   letter-spacing: 0.14em;
 }
 
-/* Bigger, thicker inner title curving tightly with the log's own growth rings */
+/* Slightly less curved, slightly larger inner title inside the lower wood rings */
 .library-arc-text {
   fill: #09201d;
   font-family: var(--font-display);
-  font-size: 86px;
+  font-size: 102px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.13em;
   paint-order: stroke;
-  stroke: rgba(196, 202, 189, 0.54);
+  stroke: rgba(196, 202, 189, 0.56);
   stroke-width: 6.5px;
   stroke-linejoin: round;
-  pointer-events: none;
-}
-
-/* Organic botanical branching canopy */
-.ambient-twigs {
   pointer-events: none;
 }
 
@@ -98,52 +88,29 @@
 }
 
 .branch-book.is-dimmed {
-  opacity: 0.24;
+  opacity: 0.22;
 }
 
-.branch-wood {
-  opacity: 0.58;
-  transition:
-    opacity 200ms ease,
-    stroke-width 200ms ease;
-}
-
-.branch-book.is-highlighted .branch-wood,
-.branch-book:focus-visible .branch-wood {
-  opacity: 0.96;
-  stroke-width: 3.1;
-}
-
-.branch-subtwig {
-  transition: opacity 200ms ease;
-}
-
-.branch-book.is-highlighted .branch-subtwig {
-  opacity: 0.85;
-}
-
-.branch-label {
+.branch-letter {
   font-family: var(--font-display);
-  letter-spacing: 0.03em;
   paint-order: stroke;
-  stroke: rgba(194, 200, 188, 0.52);
-  stroke-width: 4.5px;
+  stroke: rgba(196, 201, 190, 0.44);
+  stroke-width: 3.5px;
   stroke-linejoin: round;
-  pointer-events: auto;
   transition:
     fill 180ms ease,
-    letter-spacing 200ms ease;
+    opacity 200ms ease;
 }
 
-.branch-book.is-highlighted .branch-label,
-.branch-book:focus-visible .branch-label {
-  fill: #083832;
-  letter-spacing: 0.055em;
+.branch-book.is-highlighted .branch-letter,
+.branch-book:focus-visible .branch-letter {
+  fill: #073831;
+  opacity: 1;
 }
 
 .branch-caption {
   position: absolute;
-  bottom: clamp(68px, 10.5svh, 96px);
+  bottom: clamp(6px, 1.4svh, 14px);
   left: 50%;
   transform: translateX(-50%);
   margin: 0;
@@ -172,24 +139,6 @@
   color: var(--parchment-ink-muted);
 }
 
-.scroll-hint {
-  position: absolute;
-  right: clamp(18px, 3vw, 42px);
-  bottom: clamp(22px, 3.8svh, 38px);
-  color: var(--parchment-ink-muted);
-  font-family: var(--font-serif);
-  font-size: 13px;
-  font-style: italic;
-  letter-spacing: 0.06em;
-  opacity: 0.72;
-  pointer-events: none;
-  transition: opacity 320ms ease;
-}
-
-.scroll-hint.hidden {
-  opacity: 0;
-}
-
 .compact-catalogue-list {
   display: none;
   list-style: none;
@@ -214,23 +163,17 @@
 }
 
 @media (max-width: 980px) {
-  .scroll-runway {
-    height: 200svh;
-  }
-
-  .ring-stage-sticky {
-    padding-top: clamp(66px, 10svh, 96px);
-    padding-bottom: clamp(78px, 12svh, 104px);
+  .ring-stage-fixed {
+    padding-top: clamp(56px, 8svh, 80px);
+    padding-bottom: 12px;
   }
 
   .ring-stage {
-    width: min(82vw, 58svh, 480px);
+    width: min(82vw, 56svh, 460px);
   }
 
-  .ambient-twigs,
   .branch-canopy,
-  .branch-caption,
-  .scroll-hint {
+  .branch-caption {
     display: none;
   }
 
@@ -241,7 +184,7 @@
 
 @media (max-width: 480px) {
   .ring-stage {
-    width: min(86vw, 355px);
+    width: min(86vw, 345px);
   }
 
   .collection-arc-text {
@@ -250,7 +193,7 @@
   }
 
   .library-arc-text {
-    font-size: 88px;
-    letter-spacing: 0.12em;
+    font-size: 104px;
+    letter-spacing: 0.1em;
   }
 }

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library-store';
 import { Book } from '../../core/models/library.models';
+import { RingTransitionService } from '../../core/ring-transition.service';
 
 @Component({
   selector: 'app-books',
@@ -13,9 +14,15 @@ import { Book } from '../../core/models/library.models';
 })
 export class Books {
   private readonly store = inject(LibraryStore);
+  private readonly transition = inject(RingTransitionService);
 
   searchTerm = '';
   selectedCategory = 'All';
+  selectedPublisher = 'All';
+  yearFrom: number | null = null;
+  yearTo: number | null = null;
+  showFilters = false;
+
   showForm = false;
   editingBookId: number | null = null;
   currentYear = new Date().getFullYear();
@@ -39,17 +46,49 @@ export class Books {
     ];
   }
 
+  get publishers(): string[] {
+    return ['All', ...new Set(this.books.map((book) => book.publisher))].sort((a, b) =>
+      a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b),
+    );
+  }
+
+  get activeFilterCount(): number {
+    let count = 0;
+    if (this.selectedPublisher !== 'All') count++;
+    if (this.yearFrom !== null && String(this.yearFrom) !== '') count++;
+    if (this.yearTo !== null && String(this.yearTo) !== '') count++;
+    return count;
+  }
+
   get filteredBooks(): Book[] {
     const search = this.searchTerm.trim().toLowerCase();
     return this.books.filter((book) => {
-      const matchesSearch = [book.title, book.authorName, book.isbn].some((value) =>
-        value.toLowerCase().includes(search),
-      );
+      const matchesSearch =
+        !search ||
+        [book.title, book.authorName, book.isbn, book.publisher].some((value) =>
+          value.toLowerCase().includes(search),
+        );
+      const matchesCategory =
+        this.selectedCategory === 'All' || book.category === this.selectedCategory;
+      const matchesPublisher =
+        this.selectedPublisher === 'All' || book.publisher === this.selectedPublisher;
+      const matchesYearFrom =
+        this.yearFrom === null || String(this.yearFrom) === '' || book.publicationYear >= Number(this.yearFrom);
+      const matchesYearTo =
+        this.yearTo === null || String(this.yearTo) === '' || book.publicationYear <= Number(this.yearTo);
+
       return (
-        matchesSearch &&
-        (this.selectedCategory === 'All' || book.category === this.selectedCategory)
+        matchesSearch && matchesCategory && matchesPublisher && matchesYearFrom && matchesYearTo
       );
     });
+  }
+
+  resetFilters(): void {
+    this.searchTerm = '';
+    this.selectedCategory = 'All';
+    this.selectedPublisher = 'All';
+    this.yearFrom = null;
+    this.yearTo = null;
   }
 
   private emptyBook(): Book {
@@ -91,5 +130,9 @@ export class Books {
     this.showForm = false;
     this.editingBookId = null;
     this.formBook = this.emptyBook();
+  }
+
+  goHome(event: MouseEvent): void {
+    this.transition.navigate('/overview', event);
   }
 }

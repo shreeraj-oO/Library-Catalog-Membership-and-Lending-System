@@ -1,9 +1,27 @@
 <section class="workspace-page" [attr.aria-labelledby]="kind + '-title'">
   <header class="workspace-topbar">
     <div class="workspace-title-group">
-      <span class="workspace-kicker"><a routerLink="/overview">Library</a> /</span>
+      <span class="workspace-kicker">
+        <a routerLink="/overview" (click)="goHome($event)">Library</a>
+        <svg
+          class="slanted-book-divider"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M5 4.5C5 3.67 5.67 3 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" />
+          <path d="M5 19.5C5 20.33 5.67 21 6.5 21H19v-3" />
+          <line x1="9" y1="8" x2="15" y2="8" />
+        </svg>
+      </span>
       <h1 [id]="kind + '-title'">{{ title }}</h1>
-      <span class="record-count">{{ filteredRows.length }}</span>
+      <span class="record-count">
+        {{ filteredRows.length === rows.length ? rows.length : filteredRows.length + ' / ' + rows.length }}
+      </span>
     </div>
 
     <div class="workspace-controls">
@@ -20,8 +38,119 @@
           </option>
         }
       </select>
+      <button
+        type="button"
+        class="filter-toggle-button"
+        [class.open]="showFilters"
+        [class.active]="activeFilterCount > 0"
+        [attr.aria-expanded]="showFilters"
+        (click)="showFilters = !showFilters"
+      >
+        Filters
+        @if (activeFilterCount > 0) {
+          <span class="filter-badge">{{ activeFilterCount }}</span>
+        }
+      </button>
     </div>
   </header>
+
+  @if (showFilters) {
+    <div class="granular-filter-bar" role="region" aria-label="Granular filters">
+      @switch (kind) {
+        @case ('copies') {
+          <label>
+            Shelf
+            <select [(ngModel)]="shelfFilter">
+              @for (shelf of shelves; track shelf) {
+                <option [value]="shelf">{{ shelf === 'All' ? 'All shelves' : shelf }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Condition contains
+            <input type="text" [(ngModel)]="conditionQuery" placeholder="e.g. binding, new" />
+          </label>
+        }
+        @case ('members') {
+          <label>
+            Joined on (exact)
+            <input type="date" [(ngModel)]="joinExactDate" />
+          </label>
+          <label>
+            Joined from
+            <input type="date" [(ngModel)]="joinFrom" />
+          </label>
+          <label>
+            Joined to
+            <input type="date" [(ngModel)]="joinTo" />
+          </label>
+          <label>
+            Joined month
+            <select [(ngModel)]="joinMonth">
+              <option value="All">Any month</option>
+              @for (m of months; track m.value) {
+                <option [value]="m.value">{{ m.label }}</option>
+              }
+            </select>
+          </label>
+          <label>
+            Day (1–31)
+            <input type="number" [(ngModel)]="joinDay" min="1" max="31" placeholder="e.g. 12" />
+          </label>
+        }
+        @case ('loans') {
+          <label>
+            Issued from
+            <input type="date" [(ngModel)]="issuedFrom" />
+          </label>
+          <label>
+            Issued to
+            <input type="date" [(ngModel)]="issuedTo" />
+          </label>
+          <label>
+            Due / return by
+            <input type="date" [(ngModel)]="dueBy" />
+          </label>
+          <label>
+            Returned from
+            <input type="date" [(ngModel)]="returnedFrom" />
+          </label>
+          <label>
+            Returned to
+            <input type="date" [(ngModel)]="returnedTo" />
+          </label>
+          <label>
+            Return state
+            <select [(ngModel)]="returnState">
+              <option value="All">Any</option>
+              <option value="RETURNED">Returned</option>
+              <option value="OPEN">Not yet returned</option>
+            </select>
+          </label>
+        }
+        @case ('reservations') {
+          <label>
+            Reserved from
+            <input type="date" [(ngModel)]="reservedFrom" />
+          </label>
+          <label>
+            Reserved to
+            <input type="date" [(ngModel)]="reservedTo" />
+          </label>
+          <label>
+            Expires by
+            <input type="date" [(ngModel)]="expiresBy" />
+          </label>
+        }
+      }
+
+      @if (activeFilterCount > 0 || search || status !== 'All') {
+        <button type="button" class="clear-filters-button" (click)="resetFilters()">
+          Clear filters
+        </button>
+      }
+    </div>
+  }
 
   <div class="record-scroll">
     <div class="record-list">
@@ -39,9 +168,10 @@
               </div>
             }
           </dl>
-          <span class="status-label" [attr.data-status]="row.status">{{
-            row.status.toLowerCase()
-          }}</span>
+          <span class="status-indicator" [attr.data-status]="row.status">
+            <i class="status-ring" aria-hidden="true"></i>
+            {{ row.status.toLowerCase() }}
+          </span>
         </article>
       } @empty {
         <p class="empty-state">No matching records.</p>

@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
-import { buildBookBranchLayout } from './features/home/book-branch-layout';
+import { MAX_BRANCH_BOOKS, buildBookBranchLayout } from './features/home/book-branch-layout';
 import { LibraryStore } from './core/library-store';
 
 describe('App', () => {
@@ -27,13 +27,14 @@ describe('App', () => {
     await fixture.whenStable();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    const links = Array.from(compiled.querySelectorAll('.page-nav a')).map((el) =>
+    const links = Array.from(compiled.querySelectorAll('.page-nav .nav-links a')).map((el) =>
       el.textContent?.trim(),
     );
     expect(links).toEqual(['Copies', 'Members', 'Loans', 'Reservations']);
+    expect(compiled.querySelector('.back-link')).toBeNull();
   });
 
-  it('should expose all six navigation links on workspace routes', async () => {
+  it('should show ← BACK on the left and five section links on workspace routes', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/books');
@@ -41,41 +42,34 @@ describe('App', () => {
     await fixture.whenStable();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    const links = Array.from(compiled.querySelectorAll('.page-nav a')).map((el) =>
+    expect(compiled.querySelector('.back-link')?.textContent?.trim()).toBe('← BACK');
+    const links = Array.from(compiled.querySelectorAll('.page-nav .nav-links a')).map((el) =>
       el.textContent?.trim(),
     );
-    expect(links).toEqual([
-      'Overview',
-      'Catalogue',
-      'Copies',
-      'Members',
-      'Loans',
-      'Reservations',
-    ]);
+    expect(links).toEqual(['Catalogue', 'Copies', 'Members', 'Loans', 'Reservations']);
   });
 
-  it('should dynamically build organic curved branches with distinct dark cyan-green shades', () => {
+  it('should build pure letter-only curved branches capped at MAX_BRANCH_BOOKS', () => {
     const store = TestBed.inject(LibraryStore);
     const initial = buildBookBranchLayout(store.books);
     expect(initial.shownBooks).toBe(store.books.length);
     expect(initial.items.some((item) => item.side === 'left')).toBe(true);
     expect(initial.items.some((item) => item.side === 'right')).toBe(true);
-    expect(initial.ambientTwigs.length).toBeGreaterThan(0);
+    expect(initial.items.every((item) => item.glyphs.length > 0)).toBe(true);
     expect(new Set(initial.items.map((item) => item.color)).size).toBe(store.books.length);
 
-    const updated = buildBookBranchLayout([
-      ...store.books,
-      {
-        bookId: 99,
-        isbn: '9780441172719',
-        title: 'Dune',
-        authorName: 'Frank Herbert',
-        publisher: 'Chilton Books',
-        category: 'Fiction',
-        publicationYear: 1965,
-      },
-    ]);
-    expect(updated.shownBooks).toBe(store.books.length + 1);
-    expect(updated.items.some((item) => item.book.title === 'Dune')).toBe(true);
+    // Exceed hard branch cap to ensure overcrowding is prevented
+    const manyBooks = Array.from({ length: 14 }, (_, i) => ({
+      bookId: i + 1,
+      isbn: `97800000000${i}`,
+      title: `Book Title ${i + 1}`,
+      authorName: 'Author',
+      publisher: 'Press',
+      category: 'Fiction',
+      publicationYear: 2020,
+    }));
+    const capped = buildBookBranchLayout(manyBooks);
+    expect(capped.shownBooks).toBe(MAX_BRANCH_BOOKS);
+    expect(capped.hiddenCount).toBe(14 - MAX_BRANCH_BOOKS);
   });
 });

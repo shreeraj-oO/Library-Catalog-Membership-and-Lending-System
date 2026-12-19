@@ -3,6 +3,7 @@ import { Component, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
+import { RingTransitionService } from './core/ring-transition.service';
 
 interface NavSection {
   path: string;
@@ -19,6 +20,8 @@ interface NavSection {
 export class App {
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
+  readonly transition = inject(RingTransitionService);
+
   private readonly url = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -38,7 +41,6 @@ export class App {
   ];
 
   private readonly workspaceSections: NavSection[] = [
-    { path: '/overview', label: 'Overview' },
     { path: '/books', label: 'Catalogue' },
     ...this.homeSections,
   ];
@@ -53,5 +55,9 @@ export class App {
       this.document.documentElement.classList.toggle('home-theme', home);
       this.document.body.classList.toggle('home-theme', home);
     });
+  }
+
+  onNavClick(path: string, event: MouseEvent): void {
+    this.transition.navigate(path, event);
   }
 }

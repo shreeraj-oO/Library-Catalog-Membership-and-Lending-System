@@ -2,16 +2,34 @@
   <section class="workspace-page" aria-labelledby="archive-title">
     <header class="workspace-topbar">
       <div class="workspace-title-group">
-        <span class="workspace-kicker"><a routerLink="/overview">Library</a> /</span>
+        <span class="workspace-kicker">
+          <a routerLink="/overview" (click)="goHome($event)">Library</a>
+          <svg
+            class="slanted-book-divider"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 4.5C5 3.67 5.67 3 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" />
+            <path d="M5 19.5C5 20.33 5.67 21 6.5 21H19v-3" />
+            <line x1="9" y1="8" x2="15" y2="8" />
+          </svg>
+        </span>
         <h1 id="archive-title">Catalogue</h1>
-        <span class="record-count">{{ filteredBooks.length }}</span>
+        <span class="record-count">
+          {{ filteredBooks.length === books.length ? books.length : filteredBooks.length + ' / ' + books.length }}
+        </span>
       </div>
 
       <div class="workspace-controls">
         <input
           type="search"
           aria-label="Search books"
-          placeholder="Search title, author or ISBN"
+          placeholder="Search title, author, ISBN or publisher"
           [(ngModel)]="searchTerm"
         />
         <select aria-label="Filter by category" [(ngModel)]="selectedCategory">
@@ -19,9 +37,48 @@
             <option [value]="category">{{ category === 'All' ? 'All categories' : category }}</option>
           }
         </select>
+        <button
+          type="button"
+          class="filter-toggle-button"
+          [class.open]="showFilters"
+          [class.active]="activeFilterCount > 0"
+          [attr.aria-expanded]="showFilters"
+          (click)="showFilters = !showFilters"
+        >
+          Filters
+          @if (activeFilterCount > 0) {
+            <span class="filter-badge">{{ activeFilterCount }}</span>
+          }
+        </button>
         <button class="primary-button" (click)="addBook()">+ Add book</button>
       </div>
     </header>
+
+    @if (showFilters) {
+      <div class="granular-filter-bar" role="region" aria-label="Granular catalogue filters">
+        <label>
+          Publisher
+          <select [(ngModel)]="selectedPublisher">
+            @for (publisher of publishers; track publisher) {
+              <option [value]="publisher">{{ publisher === 'All' ? 'All publishers' : publisher }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Year from
+          <input type="number" [(ngModel)]="yearFrom" placeholder="e.g. 1990" min="1000" [max]="currentYear" />
+        </label>
+        <label>
+          Year to
+          <input type="number" [(ngModel)]="yearTo" placeholder="e.g. 2020" min="1000" [max]="currentYear" />
+        </label>
+        @if (activeFilterCount > 0 || searchTerm) {
+          <button type="button" class="clear-filters-button" (click)="resetFilters()">
+            Clear filters
+          </button>
+        }
+      </div>
+    }
 
     <div class="record-scroll">
       <div class="record-list">

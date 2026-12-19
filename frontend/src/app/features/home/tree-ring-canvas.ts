@@ -29,6 +29,29 @@ const FRAGMENT_SHADER = `
     return center + vec2(cos(angle), sin(angle)) * r;
   }
 
+  // Fine static lithograph paper-tooth hash so rings feel fuzzy and touchable
+  float paperGrain(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
+
+  // Soft 9-tap tactile fuzz sampling kernel mimicking handmade rubbing / pressed ink
+  vec4 sampleFuzzy(vec2 uv, float radius) {
+    vec4 acc = texture2D(uTex, uv) * 0.24;
+    vec2 o1 = vec2(radius, 0.0);
+    vec2 o2 = vec2(0.0, radius);
+    vec2 o3 = vec2(radius * 0.72, radius * 0.72);
+    vec2 o4 = vec2(radius * 0.72, -radius * 0.72);
+    acc += texture2D(uTex, uv + o1) * 0.11;
+    acc += texture2D(uTex, uv - o1) * 0.11;
+    acc += texture2D(uTex, uv + o2) * 0.11;
+    acc += texture2D(uTex, uv - o2) * 0.11;
+    acc += texture2D(uTex, uv + o3) * 0.08;
+    acc += texture2D(uTex, uv - o3) * 0.08;
+    acc += texture2D(uTex, uv + o4) * 0.08;
+    acc += texture2D(uTex, uv - o4) * 0.08;
+    return acc;
+  }
+
   void main() {
     vec2 center = vec2(0.5, 0.5);
     vec2 rel = vUv - center;
@@ -39,82 +62,77 @@ const FRAGMENT_SHADER = `
     float wobble = 0.004 * sin(angle * 3.0 + 0.6) + 0.003 * cos(angle * 5.0 - 1.1);
     float rw = r + wobble;
 
-    // Gentle breathing scale of the entire log/bark with scroll
-    float barkBreath = 1.0 + uScroll * 0.045;
+    // Bounded sinusoidal breathing of the bark rim so infinite scroll never balloons off-screen
+    float barkBreath = 1.0 + 0.028 * sin(uScroll * 0.85);
     float rBark = r / barkBreath;
     vec2 barkUv = polarToUv(center, rBark, angle);
 
-    // Keep exact cutout silhouette anchored cleanly to the bark edge
-    vec4 base = texture2D(uTex, barkUv);
+    // Bark keeps crisper contour with gentle fiber bleed
+    vec4 base = sampleFuzzy(barkUv, 0.00075);
 
-    // Smooth envelope restricting ring-march strictly inside the cambium/wood disk
+    // Envelope strictly inside the wood disk (inside outer bark rim)
     float woodInner = smoothstep(0.022, 0.068, rw);
     float woodOuter = 1.0 - smoothstep(0.355, 0.415, rw / barkBreath);
     float woodEnv = woodInner * woodOuter;
 
-    // Subtle scroll-driven radial wave so concentric rings surge outward one-by-one
-    float scrollActive = smoothstep(0.0, 0.05, uScroll);
-    float ringPhase = (rw / barkBreath) * 115.0 - uScroll * 22.0;
+    // Unbounded continuous ring-march wave (forward = outward one-by-one, backward = inward)
+    float scrollActive = smoothstep(0.0, 0.08, abs(uScroll));
+    float ringPhase = (rw / barkBreath) * 112.0 - uScroll * 10.5;
     float ringWave = sin(ringPhase);
-    float radialShift = 0.0072 * ringWave * woodEnv * (0.18 + 0.82 * scrollActive);
+    float radialShift = 0.0074 * ringWave * woodEnv * (0.2 + 0.8 * scrollActive);
 
-    // Continuous dual-phase radial advection (rings expand out from pith on scroll down,
-    // contract cleanly inward on scroll up) with smooth raised-cosine crossfade
-    float flow = uScroll * 1.35;
+    // Seamless infinite two-phase radial flow with raised-cosine crossfade
+    float flow = uScroll * 0.34;
     float t0 = fract(flow);
     float t1 = fract(flow + 0.5);
     float w0 = 1.0 - abs(t0 * 2.0 - 1.0);
     float w1 = 1.0 - w0;
 
     float minR = 0.055;
-    float maxR = 0.395;
+    float maxR = 0.398;
     float normR = clamp((rBark - minR) / (maxR - minR), 0.0, 1.0);
-    float s0 = mix(0.46, 1.0, fract(normR - t0 * 0.62));
-    float s1 = mix(0.46, 1.0, fract(normR - t1 * 0.62));
-    // Gentle linear expansion near resting state avoids abrupt seam wrapping
-    float rFlow0 = mix(minR, maxR, clamp(normR - t0 * 0.16, 0.0, 1.0)) - radialShift;
-    float rFlow1 = mix(minR, maxR, clamp(normR - t1 * 0.16, 0.0, 1.0)) - radialShift;
-    // Slight subtle rotation drift adds organic living depth without disturbing bark cracks
-    float twist = sin(uScroll * 3.14159) * 0.032 * woodEnv;
-    float a0 = angle + twist * (0.5 - t0);
-    float a1 = angle - twist * (0.5 - t1);
+    float rFlow0 = mix(minR, maxR, clamp(normR - (t0 - 0.5) * 0.22, 0.0, 1.0)) - radialShift;
+    float rFlow1 = mix(minR, maxR, clamp(normR - (t1 - 0.5) * 0.22, 0.0, 1.0)) - radialShift;
 
-    // Suppress unused warning on s0/s1 while keeping radial ripple razor crisp
-    vec2 uvWave = polarToUv(center, max(0.0, rBark - radialShift), angle + twist * 0.35);
-    vec2 uvF0 = polarToUv(center, rFlow0, a0);
-    vec2 uvF1 = polarToUv(center, rFlow1, a1);
+    // Very subtle living rotational sway
+    float twist = sin(uScroll * 0.65) * 0.026 * woodEnv;
+    vec2 uvWave = polarToUv(center, max(0.0, rBark - radialShift), angle + twist * 0.32);
+    vec2 uvF0 = polarToUv(center, rFlow0, angle + twist * (0.5 - t0));
+    vec2 uvF1 = polarToUv(center, rFlow1, angle - twist * (0.5 - t1));
 
-    vec4 waveCol = texture2D(uTex, uvWave);
-    vec4 flowCol = texture2D(uTex, uvF0) * w0 + texture2D(uTex, uvF1) * w1;
+    // Slightly fuzzier wood blur (~0.00175 UV radius) for soft touchable paper-rubbing warmth
+    float woodFuzz = 0.00175;
+    vec4 waveCol = sampleFuzzy(uvWave, woodFuzz);
+    vec4 flowCol = sampleFuzzy(uvF0, woodFuzz) * w0 + sampleFuzzy(uvF1, woodFuzz) * w1;
 
-    // Blend gently from exact sharp engraving at scroll=0 into active expanding ring flow
-    float flowMix = woodEnv * scrollActive * 0.42;
+    float flowMix = woodEnv * scrollActive * 0.48;
     vec3 color = mix(waveCol.rgb, flowCol.rgb, flowMix);
-    // Keep outer bark razor-sharp and untouched by interior ring flow
     color = mix(base.rgb, color, woodEnv);
 
-    // Subtle sequential ring pulse accent so each ring reads as expanding one-by-one
+    // Soft sequential ring pulse highlight as rings expand outward/inward
     float lumPulse = max(0.0, ringWave) * woodEnv * scrollActive;
-    color *= (1.0 - lumPulse * 0.085);
+    color *= (1.0 - lumPulse * 0.075);
 
-    // Harmonize slight dark cyan-green archival tone into shadow/bark regions
+    // Subtle dark cyan-green archival tint in shadow & bark tones
     float lum = dot(color, vec3(0.299, 0.587, 0.114));
-    vec3 cyanShadow = vec3(0.025, 0.145, 0.130);
-    float shadowMask = (1.0 - smoothstep(0.08, 0.78, lum)) * 0.28;
+    vec3 cyanShadow = vec3(0.03, 0.145, 0.13);
+    float shadowMask = (1.0 - smoothstep(0.08, 0.78, lum)) * 0.26;
     color = mix(color, cyanShadow, shadowMask);
 
-    // Gentle luminous wood lift so multiply blending keeps cotton-rag grain rich
-    color = clamp((color - 0.5) * 1.07 + 0.54, 0.0, 1.0);
+    // Slightly soften wood ring contrast so it whispers gently like soft charcoal/graphite rubbing
+    vec3 softWood = clamp((color - 0.5) * 0.88 + 0.555, 0.0, 1.0);
+    vec3 crispBark = clamp((color - 0.5) * 1.04 + 0.52, 0.0, 1.0);
+    color = mix(crispBark, softWood, woodEnv);
 
-    // Fade bark alpha cleanly if uv stepped outside [0,1]
+    // Tactile cotton-fiber micro-stipple over the rings
+    float g = paperGrain(vUv * 520.0) - 0.5;
+    float gSoft = paperGrain(vUv * 240.0 + 13.7) - 0.5;
+    color += (g * 0.042 + gSoft * 0.025) * woodEnv;
+
     float inBounds = step(0.0, barkUv.x) * step(barkUv.x, 1.0) * step(0.0, barkUv.y) * step(barkUv.y, 1.0);
     float alpha = base.a * inBounds;
-    // Slight idle breathing shimmer on the pith/inner rings
-    float breath = 1.0 + 0.008 * sin(uTime * 0.9) * woodEnv;
+    float breath = 1.0 + 0.006 * sin(uTime * 0.85) * woodEnv;
     gl_FragColor = vec4(clamp(color * breath, 0.0, 1.0), alpha);
-
-    // Reference s0/s1 safely to prevent strict GLSL dead-code lints
-    if (s0 + s1 < -1.0) discard;
   }
 `;
 
@@ -130,7 +148,7 @@ const FRAGMENT_SHADER = `
         aria-hidden="true"
         width="1200"
         height="1200"
-        [style.transform]="'scale(' + (1 + scrollProgress * 0.07) + ')'"
+        [style.transform]="'scale(' + fallbackScale + ')'"
       />
     }
     <canvas
@@ -159,8 +177,8 @@ const FRAGMENT_SHADER = `
       }
 
       .ring-fallback {
-        filter: brightness(1.07) contrast(1.06) saturate(0.85) hue-rotate(8deg);
-        transition: transform 80ms linear;
+        filter: blur(0.65px) brightness(1.09) contrast(0.92) saturate(0.86) hue-rotate(8deg);
+        transition: transform 90ms linear;
       }
 
       .is-hidden {
@@ -186,12 +204,15 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
   private smoothScroll = 0;
   private startTime = performance.now();
 
+  get fallbackScale(): number {
+    return 1 + 0.04 * Math.sin(this.scrollProgress * 0.85);
+  }
+
   ngAfterViewInit(): void {
     this.initWebGL();
   }
 
   ngOnChanges(): void {
-    // Smooth interpolation picks up updated scrollProgress automatically in render loop
     if (!this.rafId && this.textureReady && !this.destroyed) {
       this.startLoop();
     }
@@ -341,7 +362,7 @@ export class TreeRingCanvas implements AfterViewInit, OnChanges, OnDestroy {
         return;
       }
       this.resizeCanvas();
-      this.smoothScroll += (this.scrollProgress - this.smoothScroll) * 0.14;
+      this.smoothScroll += (this.scrollProgress - this.smoothScroll) * 0.12;
       this.renderFrame();
       this.rafId = requestAnimationFrame(tick);
     };

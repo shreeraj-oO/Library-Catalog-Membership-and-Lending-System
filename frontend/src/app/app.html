@@ -1,18 +1,44 @@
-<div class="archive-app" [class.home-experience]="isHome()">
+<div
+  class="archive-app"
+  [class.home-experience]="isHome()"
+  [attr.data-transition]="transition.phase()"
+>
+  <!-- Static fixed parchment paper layer — never scrolls on any page -->
+  <div class="parchment-backdrop" aria-hidden="true"></div>
+  <!-- Rough textured sage-pine gradient preserving real cotton-rag parchment tooth on secondary pages -->
+  <div class="workspace-paper-wash" aria-hidden="true"></div>
+  <!-- Subtle embossed fiber micro-grain layer so secondary pages feel genuinely rough & tactile -->
+  <div class="workspace-grain" aria-hidden="true"></div>
+  <!-- Expanding/contracting center iris veil connecting the pith dot to secondary pages -->
+  <div class="center-iris" aria-hidden="true"></div>
+
   <main class="archive-main">
     <router-outlet />
   </main>
 
   <nav class="page-nav" aria-label="Library sections">
-    @for (section of visibleSections(); track section.path) {
+    @if (!isHome()) {
       <a
-        [routerLink]="section.path"
-        routerLinkActive="active"
-        [routerLinkActiveOptions]="{ exact: true }"
-        ariaCurrentWhenActive="page"
+        class="back-link"
+        routerLink="/overview"
+        aria-label="Back to overview"
+        (click)="onNavClick('/overview', $event)"
       >
-        {{ section.label }}
+        ← BACK
       </a>
     }
+    <div class="nav-links">
+      @for (section of visibleSections(); track section.path) {
+        <a
+          [routerLink]="section.path"
+          routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: true }"
+          ariaCurrentWhenActive="page"
+          (click)="onNavClick(section.path, $event)"
+        >
+          {{ section.label }}
+        </a>
+      }
+    </div>
   </nav>
 </div>

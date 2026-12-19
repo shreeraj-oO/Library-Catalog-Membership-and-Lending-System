@@ -1,61 +1,179 @@
 :host {
   display: block;
-  min-height: 100svh;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
 }
 
-/* Secondary workspace shell: strictly locked to viewport height so ONLY the list scrolls */
 .archive-app {
+  position: relative;
   height: 100svh;
   max-height: 100svh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% -15%, #112422 0%, var(--dark-bg) 58%);
-  color: var(--dark-text);
+  overscroll-behavior: none;
+  color: var(--ws-text);
+}
+
+/* Completely static cotton-rag parchment background — zero scroll movement anywhere */
+.parchment-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--parchment-base);
+  background-image:
+    radial-gradient(ellipse at 50% 48%, rgba(208, 212, 200, 0.2), rgba(16, 46, 42, 0.16) 92%),
+    url('/assets/parchment-tile.webp');
+  background-repeat: no-repeat, repeat;
+  background-size: cover, 640px 640px;
+}
+
+/* Secondary pages: multiply real rough parchment directly with deep sage-pine gradient
+   so cotton fibers and speckles punch right through instead of looking flat! */
+.workspace-paper-wash {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse at 50% 8%, #526e65 0%, #344a44 56%, #243530 100%),
+    url('/assets/parchment-tile.webp');
+  background-repeat: no-repeat, repeat;
+  background-size: cover, 560px 560px;
+  background-blend-mode: multiply;
+  opacity: 1;
+  transition: opacity 380ms ease;
+}
+
+/* Crisp tactile paper-tooth overlay preserving the rough unbleached rag feel over the gradient */
+.workspace-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-image: url('/assets/parchment-tile.webp');
+  background-repeat: repeat;
+  background-size: 460px 460px;
+  mix-blend-mode: soft-light;
+  filter: contrast(1.9) saturate(0.35);
+  opacity: 0.72;
+  transition: opacity 380ms ease;
+}
+
+.home-experience .workspace-paper-wash,
+.home-experience .workspace-grain {
+  opacity: 0;
+}
+
+/* Iris portal blooming out of/collapsing into the exact center dot of the tree ring */
+.center-iris {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(28, 46, 42, 0.94), rgba(36, 56, 50, 0.98) 65%);
+  clip-path: circle(0% at 50% 50%);
+  opacity: 0;
 }
 
 .archive-main {
+  position: relative;
+  z-index: 5;
   flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  transform-origin: 50% 50%;
 }
 
-/* Home shell: continuous aged parchment with subtle dark cyan-green tone + scroll runway */
-.archive-app.home-experience {
-  height: auto;
-  max-height: none;
-  overflow: visible;
-  background: transparent;
+.home-experience {
   color: var(--parchment-ink);
 }
 
-.archive-app.home-experience .archive-main {
-  flex: 1 0 auto;
-  overflow: visible;
+/* Route transition choreography into / out of the tree-ring center dot */
+.archive-app[data-transition='zooming-in'] .archive-main {
+  animation: zoomIntoRing 430ms cubic-bezier(0.55, 0.04, 0.25, 1) forwards;
 }
 
-/* Bottom navigation on secondary pages: grounded, bolder, fixed at viewport bottom */
+.archive-app[data-transition='zooming-in'] .page-nav {
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.archive-app[data-transition='zooming-in'] .center-iris {
+  animation: irisOpen 430ms cubic-bezier(0.55, 0.04, 0.25, 1) forwards;
+}
+
+.archive-app[data-transition='entering-page'] .archive-main {
+  animation: emergeFromCenter 390ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.archive-app[data-transition='zooming-out'] .archive-main {
+  animation: convergeToCenter 270ms cubic-bezier(0.45, 0, 0.85, 0.5) forwards;
+}
+
+.archive-app[data-transition='zooming-out'] .page-nav {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.archive-app[data-transition='returning-home'] .archive-main {
+  animation: returnFromRing 390ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Bottom navigation: ← BACK pinned left on secondary pages, centered section links */
 .page-nav {
   flex-shrink: 0;
   position: relative;
   z-index: 20;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px clamp(16px, 3.2vw, 44px) calc(18px + env(safe-area-inset-bottom, 0px));
+  background: transparent;
+  border-top: 1px solid var(--aged-dark-border);
+  transition: opacity 220ms ease;
+}
+
+.back-link {
+  position: absolute;
+  left: clamp(16px, 3.2vw, 44px);
+  padding: 2px 6px 2px 0;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font-family: var(--font-sans);
+  font-size: clamp(12px, 1vw, 14px);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.back-link:hover {
+  color: var(--ws-accent-bright);
+  transform: translateX(-3px);
+}
+
+.nav-links {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 8px clamp(20px, 4.4vw, 68px);
-  padding: 15px clamp(16px, 4vw, 48px) calc(18px + env(safe-area-inset-bottom, 0px));
-  background: #08100f;
-  border-top: 1px solid var(--dark-border);
 }
 
-.page-nav a {
+.nav-links a {
   padding: 2px 6px;
   border: 0;
   background: transparent;
-  color: var(--dark-text-secondary);
+  color: rgba(255, 255, 255, 0.78);
   font-family: var(--font-serif);
   font-size: clamp(19px, 1.65vw, 24px);
   font-weight: 600;
@@ -67,61 +185,71 @@
     transform 180ms ease;
 }
 
-.page-nav a:hover {
-  color: var(--dark-text);
+.nav-links a:hover {
+  color: #ffffff;
   transform: translateY(-1px);
 }
 
-.page-nav a.active {
-  color: var(--dark-accent-bright);
+.nav-links a.active {
+  color: #ffffff;
+  text-shadow: 0 0 14px rgba(152, 222, 209, 0.35);
 }
 
-/* Bottom navigation on home: borderless, fixed over the continuous parchment while rings scroll */
+/* Home bottom nav: borderless over the static light parchment */
 .home-experience .page-nav {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  gap: 10px clamp(26px, 6.4vw, 98px);
-  padding: 18px clamp(16px, 4vw, 48px) calc(clamp(22px, 3.6svh, 38px) + env(safe-area-inset-bottom, 0px));
-  background: transparent;
   border-top: 0;
+  padding: 16px clamp(16px, 4vw, 48px)
+    calc(clamp(22px, 3.6svh, 38px) + env(safe-area-inset-bottom, 0px));
 }
 
-.home-experience .page-nav a {
+.home-experience .nav-links {
+  gap: 10px clamp(26px, 6.4vw, 98px);
+}
+
+.home-experience .nav-links a {
   color: var(--parchment-ink);
   font-size: clamp(22px, 2.05vw, 30px);
   font-weight: 600;
   letter-spacing: 0.02em;
   opacity: 0.92;
+  text-shadow: none;
 }
 
-.home-experience .page-nav a:hover {
+.home-experience .nav-links a:hover {
   color: var(--parchment-pine);
   opacity: 1;
 }
 
-.home-experience .page-nav a.active {
+.home-experience .nav-links a.active {
   color: var(--parchment-pine-hover);
   opacity: 1;
 }
 
-@media (max-width: 560px) {
-  .page-nav {
-    gap: 8px 18px;
-    padding: 12px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+@media (max-width: 780px) {
+  .page-nav:not(.home-experience .page-nav) {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
   }
 
-  .page-nav a {
+  .back-link {
+    position: static;
+  }
+
+  .nav-links {
+    gap: 6px 16px;
+  }
+
+  .nav-links a {
     font-size: 16px;
   }
 
-  .home-experience .page-nav {
+  .home-experience .nav-links {
     gap: 8px 22px;
-    padding: 14px 14px calc(20px + env(safe-area-inset-bottom, 0px));
   }
 
-  .home-experience .page-nav a {
+  .home-experience .nav-links a {
     font-size: 20px;
   }
 }

@@ -1,7 +1,16 @@
-import { Component, HostListener, OnInit, inject } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library-store';
 import { Book } from '../../core/models/library.models';
+import { RingTransitionService } from '../../core/ring-transition.service';
 import { BranchItem, BranchLayoutResult, buildBookBranchLayout } from './book-branch-layout';
 import { TreeRingCanvas } from './tree-ring-canvas';
 
@@ -12,36 +21,72 @@ import { TreeRingCanvas } from './tree-ring-canvas';
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
-export class LibraryHome implements OnInit {
+export class LibraryHome implements OnInit, OnDestroy {
   readonly store = inject(LibraryStore);
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
+  private readonly transition = inject(RingTransitionService);
+
   hoveredBook: Book | null = null;
-  scrollProgress = 0;
+  readonly scrollProgress = signal(0);
 
   private lastKey = '';
   private cachedLayout: BranchLayoutResult = {
     items: [],
-    ambientTwigs: [],
     totalBooks: 0,
     shownBooks: 0,
+    hiddenCount: 0,
+    maxBranches: 8,
+  };
+  private touchLastY: number | null = null;
+
+  private readonly onWheelBound = (event: WheelEvent) => {
+    event.preventDefault();
+    this.scrollProgress.update((v) => v + event.deltaY * 0.0028);
+  };
+
+  private readonly onTouchStartBound = (event: TouchEvent) => {
+    if (event.touches.length === 1) {
+      this.touchLastY = event.touches[0].clientY;
+    }
+  };
+
+  private readonly onTouchMoveBound = (event: TouchEvent) => {
+    if (event.touches.length === 1 && this.touchLastY !== null) {
+      const y = event.touches[0].clientY;
+      const dy = this.touchLastY - y;
+      this.touchLastY = y;
+      this.scrollProgress.update((v) => v + dy * 0.0055);
+      event.preventDefault();
+    }
+  };
+
+  private readonly onTouchEndBound = () => {
+    this.touchLastY = null;
   };
 
   ngOnInit(): void {
-    this.updateScrollProgress();
+    const el = this.hostRef.nativeElement;
+    window.addEventListener('wheel', this.onWheelBound, { passive: false });
+    el.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
+    el.addEventListener('touchmove', this.onTouchMoveBound, { passive: false });
+    el.addEventListener('touchend', this.onTouchEndBound, { passive: true });
   }
 
-  @HostListener('window:scroll')
-  @HostListener('window:resize')
-  onScrollOrResize(): void {
-    this.updateScrollProgress();
+  ngOnDestroy(): void {
+    const el = this.hostRef.nativeElement;
+    window.removeEventListener('wheel', this.onWheelBound);
+    el.removeEventListener('touchstart', this.onTouchStartBound);
+    el.removeEventListener('touchmove', this.onTouchMoveBound);
+    el.removeEventListener('touchend', this.onTouchEndBound);
   }
 
-  private updateScrollProgress(): void {
-    const maxScroll = Math.max(
-      1,
-      document.documentElement.scrollHeight - window.innerHeight,
-    );
-    const y = window.scrollY || document.documentElement.scrollTop || 0;
-    this.scrollProgress = Math.max(0, Math.min(1, y / maxScroll));
+  @HostListener('window:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
+      this.scrollProgress.update((v) => v + (event.key === 'ArrowDown' ? 0.35 : 0.9));
+    } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
+      this.scrollProgress.update((v) => v - (event.key === 'ArrowUp' ? 0.35 : 0.9));
+    }
   }
 
   get branches(): BranchLayoutResult {
@@ -51,10 +96,6 @@ export class LibraryHome implements OnInit {
       this.cachedLayout = buildBookBranchLayout(this.store.books);
     }
     return this.cachedLayout;
-  }
-
-  get allBooks(): Book[] {
-    return this.store.books;
   }
 
   isHighlighted(item: BranchItem): boolean {
@@ -67,5 +108,9 @@ export class LibraryHome implements OnInit {
 
   setHovered(book: Book | null): void {
     this.hoveredBook = book;
+  }
+
+  openCatalogue(event: MouseEvent): void {
+    this.transition.navigate('/books', event);
   }
 }
