@@ -1,51 +1,51 @@
 <section class="workspace-page" [attr.aria-labelledby]="kind + '-title'">
-  <header class="workspace-heading">
-    <div>
-      <p class="workspace-kicker">Library / {{ section }}</p>
+  <header class="workspace-topbar">
+    <div class="workspace-title-group">
+      <span class="workspace-kicker"><a routerLink="/overview">Library</a> /</span>
       <h1 [id]="kind + '-title'">{{ title }}</h1>
+      <span class="record-count">{{ filteredRows.length }}</span>
     </div>
-    <span class="record-count">{{ filteredRows.length }} {{ filteredRows.length === 1 ? 'record' : 'records' }}</span>
-  </header>
 
-  <div class="workspace-filters">
-    <label
-      >Search<input
+    <div class="workspace-controls">
+      <input
         type="search"
+        [attr.aria-label]="'Search ' + title.toLowerCase()"
         [(ngModel)]="search"
         [placeholder]="'Search ' + title.toLowerCase()"
-    /></label>
-    <label
-      >Status<select [(ngModel)]="status">
+      />
+      <select aria-label="Filter by status" [(ngModel)]="status">
         @for (option of statuses; track option) {
           <option [value]="option">
             {{ option === 'All' ? 'All statuses' : option.toLowerCase() }}
           </option>
         }
-      </select></label
-    >
-  </div>
+      </select>
+    </div>
+  </header>
 
-  <div class="record-list">
-    @for (row of filteredRows; track row.key) {
-      <article class="record-card">
-        <div class="record-primary">
-          <h2>{{ row.title }}</h2>
-          <p>{{ row.subtitle }}</p>
-        </div>
-        <dl class="record-fields">
-          @for (field of row.fields; track field.label) {
-            <div>
-              <dt>{{ field.label }}</dt>
-              <dd>{{ field.value }}</dd>
-            </div>
-          }
-        </dl>
-        <span class="status-label" [attr.data-status]="row.status">{{
-          row.status.toLowerCase()
-        }}</span>
-      </article>
-    } @empty {
-      <p class="empty-state">No matching records.</p>
-    }
+  <div class="record-scroll">
+    <div class="record-list">
+      @for (row of filteredRows; track row.key) {
+        <article class="record-card">
+          <div class="record-primary">
+            <h2>{{ row.title }}</h2>
+            <p>{{ row.subtitle }}</p>
+          </div>
+          <dl class="record-fields">
+            @for (field of row.fields; track field.label) {
+              <div>
+                <dt>{{ field.label }}</dt>
+                <dd>{{ field.value }}</dd>
+              </div>
+            }
+          </dl>
+          <span class="status-label" [attr.data-status]="row.status">{{
+            row.status.toLowerCase()
+          }}</span>
+        </article>
+      } @empty {
+        <p class="empty-state">No matching records.</p>
+      }
+    </div>
   </div>
 </section>

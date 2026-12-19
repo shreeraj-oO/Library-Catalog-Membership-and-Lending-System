@@ -1,0 +1,149 @@
+<div class="scroll-runway">
+  <section class="ring-stage-sticky" aria-labelledby="library-wordmark">
+    <h1 id="library-wordmark" class="sr-only">Library — The Collection</h1>
+
+    <div class="ring-stage">
+      <!-- Real archival woodcut tree ring rendered on WebGL canvas for smooth scroll-driven ring growth -->
+      <app-tree-ring-canvas [scrollProgress]="scrollProgress" />
+
+      <svg
+        class="ring-overlay"
+        viewBox="0 0 1000 1000"
+        overflow="visible"
+        role="presentation"
+        aria-label="Library ring navigation and organic catalogue branches"
+      >
+        <defs>
+          <!-- Gentle wide upper arc (center 500,1260; r=1320): bigger, less curved, commanding top sweep -->
+          <path
+            id="collection-arc"
+            d="M -160.0 116.8 A 1320 1320 0 0 1 1160.0 116.8"
+            fill="none"
+          />
+          <!-- Lower inner arc concentric with the tree log (center 500,500; r=358) -->
+          <path
+            id="library-arc"
+            d="M 168.1 634.1 A 358 358 0 0 0 831.9 634.1"
+            fill="none"
+          />
+
+          @for (item of branches.items; track item.pathId) {
+            <path [attr.id]="item.pathId" [attr.d]="item.textPath" fill="none" />
+          }
+        </defs>
+
+        <!-- Unlabelled botanical hairline shoots enriching the bark silhouette -->
+        <g class="ambient-twigs" aria-hidden="true">
+          @for (twig of branches.ambientTwigs; track twig.key) {
+            <path
+              [attr.d]="twig.d"
+              [attr.stroke]="twig.color"
+              [attr.stroke-width]="twig.width"
+              [attr.opacity]="twig.opacity"
+              fill="none"
+              stroke-linecap="round"
+            />
+          }
+        </g>
+
+        <!-- Dynamic organic curved book branches populated from LibraryStore -->
+        <g class="branch-canopy" aria-label="Books branching from the catalogue">
+          @for (item of branches.items; track item.pathId) {
+            <a
+              class="branch-book"
+              [class.is-highlighted]="isHighlighted(item)"
+              [class.is-dimmed]="isDimmed(item)"
+              routerLink="/books"
+              [attr.aria-label]="item.book.title + ' by ' + item.book.authorName"
+              (mouseenter)="setHovered(item.book)"
+              (mouseleave)="setHovered(null)"
+              (focus)="setHovered(item.book)"
+              (blur)="setHovered(null)"
+            >
+              <!-- Tapering wood branch line -->
+              <path
+                class="branch-wood"
+                [attr.d]="item.branchPath"
+                [attr.stroke]="item.color"
+                [attr.stroke-width]="item.strokeWidth"
+                fill="none"
+                stroke-linecap="round"
+              />
+              <!-- Delicate forked sub-twigs sprouting off this branch -->
+              @for (twig of item.subTwigs; track twig.key) {
+                <path
+                  class="branch-subtwig"
+                  [attr.d]="twig.d"
+                  [attr.stroke]="twig.color"
+                  [attr.stroke-width]="twig.width"
+                  [attr.opacity]="twig.opacity"
+                  fill="none"
+                  stroke-linecap="round"
+                />
+              }
+              <!-- Book title flowing gracefully along the curved branch -->
+              <text
+                class="branch-label"
+                [attr.fill]="item.color"
+                [attr.font-size]="item.fontSize"
+                [attr.font-style]="item.fontStyle"
+                [attr.font-weight]="item.fontWeight"
+              >
+                <textPath
+                  [attr.href]="'#' + item.pathId"
+                  [attr.startOffset]="item.textOffset"
+                  text-anchor="middle"
+                >
+                  {{ item.label }}
+                </textPath>
+              </text>
+            </a>
+          }
+        </g>
+
+        <!-- Bigger, thicker, less-curved top button linking straight to the catalogue -->
+        <a
+          class="collection-arc-link"
+          routerLink="/books"
+          aria-label="The Collection — open book catalogue"
+        >
+          <text class="collection-arc-text">
+            <textPath href="#collection-arc" startOffset="50%" text-anchor="middle">
+              THE COLLECTION
+            </textPath>
+          </text>
+        </a>
+
+        <!-- Bigger, thicker inner title whose curvature matches the log -->
+        <text class="library-arc-text" aria-hidden="true">
+          <textPath href="#library-arc" startOffset="50%" text-anchor="middle">
+            LIBRARY
+          </textPath>
+        </text>
+      </svg>
+    </div>
+
+    <p class="branch-caption" [class.visible]="hoveredBook !== null" aria-live="polite">
+      @if (hoveredBook) {
+        <span class="caption-title">{{ hoveredBook.title }}</span>
+        <span class="caption-meta">
+          — {{ hoveredBook.authorName }} · {{ hoveredBook.category }} ·
+          {{ hoveredBook.publicationYear }}
+        </span>
+      }
+    </p>
+
+    <ul class="compact-catalogue-list" aria-label="Books in the catalogue">
+      @for (book of allBooks; track book.bookId) {
+        <li>
+          <a routerLink="/books">{{ book.title }}</a>
+        </li>
+      }
+    </ul>
+
+    <!-- Quiet whisper hint fading immediately once the user scrolls to grow the rings -->
+    <span class="scroll-hint" [class.hidden]="scrollProgress > 0.04" aria-hidden="true">
+      Scroll to grow
+    </span>
+  </section>
+</div>

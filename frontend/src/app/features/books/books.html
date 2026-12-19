@@ -1,60 +1,63 @@
 <div class="books-page">
   <section class="workspace-page" aria-labelledby="archive-title">
-    <div class="workspace-heading">
-      <div>
-        <p class="workspace-kicker">Library / Collection</p>
-        <h1 id="archive-title">Book catalogue</h1>
+    <header class="workspace-topbar">
+      <div class="workspace-title-group">
+        <span class="workspace-kicker"><a routerLink="/overview">Library</a> /</span>
+        <h1 id="archive-title">Catalogue</h1>
+        <span class="record-count">{{ filteredBooks.length }}</span>
       </div>
-      <button class="primary-button" (click)="addBook()">Add a book</button>
-    </div>
 
-    <div class="workspace-filters">
-      <label
-        >Search<input type="search" placeholder="Title, author or ISBN" [(ngModel)]="searchTerm"
-      /></label>
-      <label
-        >Category<select [(ngModel)]="selectedCategory">
+      <div class="workspace-controls">
+        <input
+          type="search"
+          aria-label="Search books"
+          placeholder="Search title, author or ISBN"
+          [(ngModel)]="searchTerm"
+        />
+        <select aria-label="Filter by category" [(ngModel)]="selectedCategory">
           @for (category of categories; track category) {
-            <option [value]="category">{{ category }}</option>
+            <option [value]="category">{{ category === 'All' ? 'All categories' : category }}</option>
           }
-        </select></label
-      >
-    </div>
+        </select>
+        <button class="primary-button" (click)="addBook()">+ Add book</button>
+      </div>
+    </header>
 
-    <p class="list-summary">{{ filteredBooks.length }} records</p>
-    <div class="record-list">
-      @for (book of filteredBooks; track book.bookId) {
-        <article class="record-card">
-          <div class="record-primary">
-            <h2>{{ book.title }}</h2>
-            <p>{{ book.authorName }}</p>
-          </div>
-          <dl class="record-fields">
-            <div>
-              <dt>ISBN</dt>
-              <dd>{{ book.isbn }}</dd>
+    <div class="record-scroll">
+      <div class="record-list">
+        @for (book of filteredBooks; track book.bookId) {
+          <article class="record-card">
+            <div class="record-primary">
+              <h2>{{ book.title }}</h2>
+              <p>{{ book.authorName }}</p>
             </div>
-            <div>
-              <dt>Publisher</dt>
-              <dd>{{ book.publisher }}</dd>
+            <dl class="record-fields">
+              <div>
+                <dt>ISBN</dt>
+                <dd>{{ book.isbn }}</dd>
+              </div>
+              <div>
+                <dt>Publisher</dt>
+                <dd>{{ book.publisher }}</dd>
+              </div>
+              <div>
+                <dt>Category</dt>
+                <dd>{{ book.category }}</dd>
+              </div>
+              <div>
+                <dt>Year</dt>
+                <dd>{{ book.publicationYear }}</dd>
+              </div>
+            </dl>
+            <div class="record-actions">
+              <button (click)="editBook(book)">Edit</button>
+              <button class="delete-button" (click)="deleteBook(book.bookId)">Remove</button>
             </div>
-            <div>
-              <dt>Category</dt>
-              <dd>{{ book.category }}</dd>
-            </div>
-            <div>
-              <dt>Year</dt>
-              <dd>{{ book.publicationYear }}</dd>
-            </div>
-          </dl>
-          <div class="record-actions">
-            <button (click)="editBook(book)">Edit</button>
-            <button class="delete-button" (click)="deleteBook(book.bookId)">Remove</button>
-          </div>
-        </article>
-      } @empty {
-        <p class="empty-state">No matching records.</p>
-      }
+          </article>
+        } @empty {
+          <p class="empty-state">No matching records.</p>
+        }
+      </div>
     </div>
   </section>
 
@@ -63,9 +66,9 @@
       <section class="book-form" role="dialog" aria-modal="true" aria-labelledby="book-form-title">
         <div class="form-heading">
           <div>
-            <p class="workspace-kicker">Library / Catalogue</p>
+            <p class="workspace-kicker">Catalogue record</p>
             <h2 id="book-form-title">
-              {{ editingBookId !== null ? 'Edit record' : 'Add a book' }}
+              {{ editingBookId !== null ? 'Edit book' : 'Add a book' }}
             </h2>
           </div>
           <button class="close-button" aria-label="Close form" (click)="closeForm()">×</button>

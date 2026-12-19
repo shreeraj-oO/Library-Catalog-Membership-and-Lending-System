@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library-store';
 
 type RecordKind = 'copies' | 'members' | 'loans' | 'reservations';
@@ -16,8 +16,18 @@ interface RecordRow {
 @Component({
   selector: 'app-records',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   templateUrl: './records.html',
+  styles: [
+    `
+      :host {
+        display: flex;
+        flex: 1 1 0;
+        min-height: 0;
+        width: 100%;
+      }
+    `,
+  ],
 })
 export class Records {
   private readonly store = inject(LibraryStore);

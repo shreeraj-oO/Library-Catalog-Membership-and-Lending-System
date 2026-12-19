@@ -1,7 +1,13 @@
-import { Component, computed, inject } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map, startWith } from 'rxjs';
+
+interface NavSection {
+  path: string;
+  label: string;
+}
 
 @Component({
   selector: 'app-root',
@@ -12,6 +18,7 @@ import { filter, map, startWith } from 'rxjs';
 })
 export class App {
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
   private readonly url = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -22,13 +29,29 @@ export class App {
   );
 
   readonly isHome = computed(() => ['/', '/overview'].includes(this.url().split(/[?#]/)[0]));
-  readonly ringSizes = Array.from({ length: 16 }, (_, index) => 22 + index * 4.8);
-  readonly sections = [
-    { path: '/overview', label: 'Overview' },
-    { path: '/books', label: 'Catalogue' },
+
+  private readonly homeSections: NavSection[] = [
     { path: '/copies', label: 'Copies' },
     { path: '/members', label: 'Members' },
     { path: '/loans', label: 'Loans' },
     { path: '/reservations', label: 'Reservations' },
   ];
+
+  private readonly workspaceSections: NavSection[] = [
+    { path: '/overview', label: 'Overview' },
+    { path: '/books', label: 'Catalogue' },
+    ...this.homeSections,
+  ];
+
+  readonly visibleSections = computed(() =>
+    this.isHome() ? this.homeSections : this.workspaceSections,
+  );
+
+  constructor() {
+    effect(() => {
+      const home = this.isHome();
+      this.document.documentElement.classList.toggle('home-theme', home);
+      this.document.body.classList.toggle('home-theme', home);
+    });
+  }
 }

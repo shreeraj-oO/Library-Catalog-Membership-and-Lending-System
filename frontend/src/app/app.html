@@ -1,29 +1,18 @@
 <div class="archive-app" [class.home-experience]="isHome()">
-  @if (isHome()) {
-    <div class="ring-field" aria-hidden="true">
-      @for (size of ringSizes; track size) {
-        <span [style.--ring-size]="size + '%'" [style.--ring-angle]="size / 4 + 'deg'"></span>
-      }
-    </div>
-  }
+  <main class="archive-main">
+    <router-outlet />
+  </main>
 
-  <header class="timeline-header">
-    <span class="timeline-year">1958</span>
-    <nav class="chapter-timeline" aria-label="Library sections">
-      @for (section of sections; track section.path) {
-        <a
-          [routerLink]="section.path"
-          routerLinkActive="active"
-          [routerLinkActiveOptions]="{ exact: true }"
-          ariaCurrentWhenActive="page"
-        >
-          <span class="timeline-mark" aria-hidden="true"></span><span>{{ section.label }}</span>
-        </a>
-      }
-      <i class="timeline-line" aria-hidden="true"></i>
-    </nav>
-    <span class="timeline-year">2026</span>
-  </header>
-
-  <main class="archive-main"><router-outlet /></main>
+  <nav class="page-nav" aria-label="Library sections">
+    @for (section of visibleSections(); track section.path) {
+      <a
+        [routerLink]="section.path"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+      >
+        {{ section.label }}
+      </a>
+    }
+  </nav>
 </div>
