@@ -16,6 +16,7 @@ public class BookCopy {
         LOST,
         RESERVED,
         MAINTENANCE,
+        ISSUED
     }
  
     @Id

@@ -79,7 +79,7 @@ public class LoanService {
             throw new BusinessRuleException("Member is not ACTIVE: " + member.getMembershipNumber());
         }
 
-        copy.setCopyStatus(CopyStatus.LOANED);
+        copy.setCopyStatus(CopyStatus.ISSUED);
         bookCopyRepository.save(copy);
 
         Loan loan = new Loan();
@@ -116,7 +116,7 @@ public class LoanService {
             existing.setLoanStatus(LoanStatus.RETURNED);
 
             BookCopy copy = existing.getCopy();
-            copy.setCopyStatus(Boolean.TRUE.equals(dto.getDamaged()) ? CopyStatus.DAMAGED : CopyStatus.AVAILABLE);
+            copy.setCopyStatus(Boolean.TRUE.equals(dto.getDamaged()) ? CopyStatus.MAINTENANCE : CopyStatus.AVAILABLE);
             bookCopyRepository.save(copy);
         } else if (dto.getLoanStatus() != null) {
             existing.setLoanStatus(dto.getLoanStatus());
