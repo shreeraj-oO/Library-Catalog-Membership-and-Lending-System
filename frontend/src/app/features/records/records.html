@@ -259,24 +259,26 @@
               <div class="form-row">
                 <label>
                   Accession number
-                  <input type="text" name="accessionNumber" [(ngModel)]="copyForm.accessionNumber" required />
+                  <input type="text" name="accessionNumber" maxlength="40" [(ngModel)]="copyForm.accessionNumber" required />
                 </label>
                 <label>
                   Shelf location
-                  <input type="text" name="shelfLocation" [(ngModel)]="copyForm.shelfLocation" placeholder="e.g. CS-A2" required />
+                  <input type="text" name="shelfLocation" maxlength="50" [(ngModel)]="copyForm.shelfLocation" placeholder="e.g. CS-A2" required />
                 </label>
               </div>
               <label>
                 Status
                 <select name="copyStatus" [(ngModel)]="copyForm.copyStatus" required>
                   @for (s of copyStatusOptions; track s) {
-                    <option [value]="s">{{ s }}</option>
+                    @if (editingId !== null || s !== 'ISSUED') {
+                      <option [value]="s">{{ s }}</option>
+                    }
                   }
                 </select>
               </label>
               <label>
                 Condition notes
-                <input type="text" name="conditionNotes" [(ngModel)]="copyForm.conditionNotes" placeholder="Optional notes" />
+                <input type="text" name="conditionNotes" maxlength="255" [(ngModel)]="copyForm.conditionNotes" placeholder="Optional notes" />
               </label>
             }
 
@@ -284,7 +286,7 @@
               <div class="form-row">
                 <label>
                   Membership number
-                  <input type="text" name="membershipNumber" [(ngModel)]="memberForm.membershipNumber" required />
+                  <input type="text" name="membershipNumber" maxlength="30" [(ngModel)]="memberForm.membershipNumber" required />
                 </label>
                 <label>
                   Status
@@ -297,16 +299,16 @@
               </div>
               <label>
                 Full name
-                <input type="text" name="fullName" [(ngModel)]="memberForm.fullName" required />
+                <input type="text" name="fullName" maxlength="150" [(ngModel)]="memberForm.fullName" required />
               </label>
               <div class="form-row">
                 <label>
                   Email
-                  <input type="email" name="email" [(ngModel)]="memberForm.email" required />
+                  <input type="email" name="email" maxlength="150" email [(ngModel)]="memberForm.email" required />
                 </label>
                 <label>
                   Phone
-                  <input type="text" name="phone" [(ngModel)]="memberForm.phone" required />
+                  <input type="text" name="phone" maxlength="20" [(ngModel)]="memberForm.phone" required />
                 </label>
               </div>
               <label>
@@ -319,12 +321,12 @@
               <div class="form-row">
                 <label>
                   Loan number
-                  <input type="text" name="loanNumber" [(ngModel)]="loanForm.loanNumber" [disabled]="editingId !== null" required />
+                  <input type="text" name="loanNumber" maxlength="40" [(ngModel)]="loanForm.loanNumber" [disabled]="editingId !== null" required />
                 </label>
                 @if (editingId !== null) {
                   <label>
                     Status
-                    <select name="loanStatus" [(ngModel)]="loanForm.loanStatus" required>
+                    <select name="loanStatus" [(ngModel)]="loanForm.loanStatus" [disabled]="loanForm.loanStatus === 'RETURNED'" required>
                       @for (s of loanStatusOptions; track s) {
                         <option [value]="s">{{ s }}</option>
                       }
@@ -374,7 +376,7 @@
             @case ('reservations') {
               <label>
                 Book
-                <select name="bookId" [(ngModel)]="reservationForm.bookId" required>
+                <select name="bookId" [(ngModel)]="reservationForm.bookId" [disabled]="editingId !== null" required>
                   @for (book of books; track book.bookId) {
                     <option [ngValue]="book.bookId">{{ book.title }}</option>
                   }
@@ -382,8 +384,8 @@
               </label>
               <label>
                 Member
-                <select name="memberId" [(ngModel)]="reservationForm.memberId" required>
-                  @for (m of store.members; track m.memberId) {
+                <select name="memberId" [(ngModel)]="reservationForm.memberId" [disabled]="editingId !== null" required>
+                  @for (m of (editingId === null ? activeMembers : store.members); track m.memberId) {
                     <option [ngValue]="m.memberId">
                       {{ m.fullName }} ({{ m.membershipNumber }})
                     </option>

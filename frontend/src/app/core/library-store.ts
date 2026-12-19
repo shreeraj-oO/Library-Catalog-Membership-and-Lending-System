@@ -385,10 +385,28 @@ export class LibraryStore {
       conditionNotes: (copy.conditionNotes ?? '').trim(),
     };
     if (normalized.copyId !== undefined) {
-      this.copies = this.copies.map((existing) =>
-        existing.copyId === normalized.copyId ? normalized : existing,
+      const existing = this.copyById(normalized.copyId);
+      if (
+        existing &&
+        existing.copyStatus === 'ISSUED' &&
+        normalized.copyStatus !== 'ISSUED' &&
+        this.activeLoanForCopy(normalized.copyId)
+      ) {
+        return {
+          ok: false,
+          error: `Return the active loan before changing copy status: ${existing.accessionNumber}`,
+        };
+      }
+      this.copies = this.copies.map((item) =>
+        item.copyId === normalized.copyId ? normalized : item,
       );
     } else {
+      if (normalized.copyStatus === 'ISSUED') {
+        return {
+          ok: false,
+          error: 'New copies cannot be created with ISSUED status; issue a loan instead.',
+        };
+      }
       const copyId = Math.max(0, ...this.copies.map((existing) => existing.copyId ?? 0)) + 1;
       this.copies = [...this.copies, { ...normalized, copyId }];
     }
@@ -400,7 +418,10 @@ export class LibraryStore {
     const copy = this.copyById(id);
     if (!copy) return { ok: false, error: 'Copy not found.' };
     if (this.activeLoanForCopy(id)) {
-      return { ok: false, error: `${copy.accessionNumber} is currently loaned out.` };
+      return { ok: false, error: `Cannot delete copy with an active loan: ${copy.accessionNumber}` };
+    }
+    if (this.loans.some((loan) => loan.copyId === id)) {
+      return { ok: false, error: `Cannot delete copy with loan history: ${copy.accessionNumber}` };
     }
     this.copies = this.copies.filter((c) => c.copyId !== id);
     this.bump();
@@ -450,15 +471,25 @@ export class LibraryStore {
   }
 
   removeMember(id: number): StoreResult {
+    const member = this.memberIndex.get(id);
+    const label = member?.membershipNumber ?? this.memberName(id);
     if (this.activeLoansForMember(id).length > 0) {
-      return { ok: false, error: `${this.memberName(id)} has active loans.` };
+      return { ok: false, error: `Cannot delete member with active loans: ${label}` };
     }
-    if (
-      this.reservations.some(
-        (r) => r.memberId === id && r.reservationStatus === 'ACTIVE',
-      )
-    ) {
-      return { ok: false, error: `${this.memberName(id)} has active reservations.` };
+    if (this.loans.some((l) => l.memberId === id)) {
+      return {
+        ok: false,
+        error: `Cannot delete member with loan history (deactivate instead): ${label}`,
+      };
+    }
+    if (this.reservations.some((r) => r.memberId === id && r.reservationStatus === 'ACTIVE')) {
+      return { ok: false, error: `Cannot delete member with active reservations: ${label}` };
+    }
+    if (this.reservations.some((r) => r.memberId === id)) {
+      return {
+        ok: false,
+        error: `Cannot delete member with reservation history (deactivate instead): ${label}`,
+      };
     }
     this.members = this.members.filter((m) => m.memberId !== id);
     this.bump();
@@ -582,11 +613,57 @@ export class LibraryStore {
       bookId: Number(reservation.bookId),
       memberId: Number(reservation.memberId),
     };
+
     if (normalized.reservationId !== undefined) {
-      this.reservations = this.reservations.map((existing) =>
-        existing.reservationId === normalized.reservationId ? normalized : existing,
+      const existing = this.reservations.find(
+        (r) => r.reservationId === normalized.reservationId,
+      );
+      if (!existing) return { ok: false, error: 'Reservation not found.' };
+      const nextStatus = normalized.reservationStatus ?? existing.reservationStatus;
+      if (
+        nextStatus === 'ACTIVE' &&
+        this.reservations.some(
+          (r) =>
+            r.reservationId !== normalized.reservationId &&
+            r.bookId === existing.bookId &&
+            r.memberId === existing.memberId &&
+            r.reservationStatus === 'ACTIVE',
+        )
+      ) {
+        return {
+          ok: false,
+          error: 'Member already has an active reservation for this book.',
+        };
+      }
+      this.reservations = this.reservations.map((item) =>
+        item.reservationId === normalized.reservationId
+          ? {
+              ...existing,
+              reservationDate: normalized.reservationDate,
+              expiryDate: normalized.expiryDate,
+              reservationStatus: nextStatus,
+            }
+          : item,
       );
     } else {
+      const member = this.memberIndex.get(normalized.memberId);
+      if (!member) return { ok: false, error: 'Selected member not found.' };
+      if (member.memberStatus !== 'ACTIVE') {
+        return { ok: false, error: `Member is not ACTIVE: ${member.membershipNumber}` };
+      }
+      if (
+        this.reservations.some(
+          (r) =>
+            r.bookId === normalized.bookId &&
+            r.memberId === normalized.memberId &&
+            r.reservationStatus === 'ACTIVE',
+        )
+      ) {
+        return {
+          ok: false,
+          error: 'Member already has an active reservation for this book.',
+        };
+      }
       const reservationId =
         Math.max(0, ...this.reservations.map((existing) => existing.reservationId ?? 0)) + 1;
       this.reservations = [...this.reservations, { ...normalized, reservationId }];

@@ -190,20 +190,32 @@
               #titleInput
               type="text"
               name="title"
+              maxlength="255"
               [(ngModel)]="formBook.title"
               required
           /></label>
           <label
-            >Author<input type="text" name="authorName" [(ngModel)]="formBook.authorName" required
+            >Author<input
+              type="text"
+              name="authorName"
+              maxlength="200"
+              [(ngModel)]="formBook.authorName"
+              required
           /></label>
           <div class="form-row">
             <label
-              >ISBN<input type="text" name="isbn" [(ngModel)]="formBook.isbn" required
+              >ISBN<input
+                type="text"
+                name="isbn"
+                maxlength="20"
+                [(ngModel)]="formBook.isbn"
+                required
             /></label>
             <label
               >Publisher<input
                 type="text"
                 name="publisher"
+                maxlength="150"
                 [(ngModel)]="formBook.publisher"
                 required
             /></label>
@@ -225,7 +237,7 @@
                 name="publicationYear"
                 [(ngModel)]="formBook.publicationYear"
                 min="1000"
-                [max]="currentYear"
+                max="2100"
                 required
             /></label>
           </div>

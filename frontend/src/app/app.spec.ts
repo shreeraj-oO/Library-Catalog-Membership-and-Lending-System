@@ -99,4 +99,59 @@ describe('App', () => {
     // Now returned loan can be deleted
     expect(store.removeLoan(newLoan.loanId!).ok).toBe(true);
   });
+
+  it('should enforce copy, member history, and reservation parity guards from origin/main', () => {
+    const store = TestBed.inject(LibraryStore);
+
+    // Cannot create a copy directly as ISSUED
+    expect(
+      store.saveCopy({
+        bookId: 1,
+        accessionNumber: 'ACC-9999',
+        shelfLocation: 'CS-Z9',
+        copyStatus: 'ISSUED',
+      }).ok,
+    ).toBe(false);
+
+    // Cannot change copy 1 away from ISSUED while loan 1 is open
+    const copy1 = store.copyById(1)!;
+    expect(store.saveCopy({ ...copy1, copyStatus: 'AVAILABLE' }).ok).toBe(false);
+
+    // Issue + return loan on copy 3, then deleting copy 3 or member 2 should be blocked due to history
+    const issued = store.saveLoan({
+      loanNumber: 'LN-HIST-001',
+      copyId: 3,
+      memberId: 2,
+      issueDate: '2026-12-01',
+      dueDate: '2026-12-10',
+      loanStatus: 'ACTIVE',
+    });
+    expect(issued.ok).toBe(true);
+    const histLoan = store.loans.find((l) => l.loanNumber === 'LN-HIST-001')!;
+    expect(store.returnLoan(histLoan.loanId!, '2026-12-04', false).ok).toBe(true);
+    expect(store.removeCopy(3).ok).toBe(false);
+    expect(store.removeMember(2).ok).toBe(false);
+
+    // Cannot create reservation for INACTIVE member (member 3)
+    expect(
+      store.saveReservation({
+        bookId: 2,
+        memberId: 3,
+        reservationDate: '2026-12-10',
+        expiryDate: '2026-12-17',
+        reservationStatus: 'ACTIVE',
+      }).ok,
+    ).toBe(false);
+
+    // Cannot create duplicate ACTIVE reservation for member 2 + book 1 (reservation 1 is ACTIVE)
+    expect(
+      store.saveReservation({
+        bookId: 1,
+        memberId: 2,
+        reservationDate: '2026-12-11',
+        expiryDate: '2026-12-18',
+        reservationStatus: 'ACTIVE',
+      }).ok,
+    ).toBe(false);
+  });
 });
