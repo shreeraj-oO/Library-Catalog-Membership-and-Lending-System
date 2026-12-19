@@ -1,17 +1,21 @@
-:host {
+:host,
+.ring-stage-fixed {
   display: flex;
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
+}
+
+:host {
   touch-action: none;
 }
 
-.ring-stage-fixed {
+.ring-stage-fixed,
+.ring-stage {
   position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  width: 100%;
-  display: flex;
+}
+
+.ring-stage-fixed {
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -20,7 +24,6 @@
 }
 
 .ring-stage {
-  position: relative;
   width: clamp(240px, min(72svh, 52vw), 700px);
   aspect-ratio: 1;
   flex-shrink: 0;
@@ -33,16 +36,14 @@
   width: 100%;
   height: 100%;
   overflow: visible;
-  pointer-events: none;
 }
 
+.branch-book,
 .collection-arc-link {
   cursor: pointer;
-  pointer-events: none;
   outline: none;
 }
 
-/* Fixed invisible curved hit band prevents cursor flicker from glyph-edge geometry shifts */
 .collection-hit-band {
   fill: none;
   stroke: transparent;
@@ -52,14 +53,17 @@
   cursor: pointer;
 }
 
+.collection-arc-text,
+.library-arc-text {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
 .collection-arc-text {
   fill: #0c2925;
-  font-family: var(--font-display);
   font-size: 98px;
-  font-weight: 700;
   letter-spacing: 0.12em;
-  pointer-events: none;
-  transition: fill 220ms ease;
+  transition: fill 220ms;
 }
 
 .collection-arc-link:hover .collection-arc-text,
@@ -67,40 +71,29 @@
   fill: #1a665b;
 }
 
-/* Realistic archival copperplate leaf attached into the real bark edge (spring physics via TS) */
-.crown-leaf {
-  pointer-events: none;
-  opacity: 0.86;
-  mix-blend-mode: multiply;
-  will-change: transform;
-}
-
+.crown-leaf,
 .branch-physics-group {
   will-change: transform;
 }
 
-.library-arc-text {
-  fill: #09201d;
-  font-family: var(--font-display);
-  font-size: 102px;
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  paint-order: stroke;
-  stroke: rgba(208, 198, 180, 0.56);
-  stroke-width: 6.5px;
-  stroke-linejoin: round;
-  pointer-events: none;
+.crown-leaf {
+  opacity: 0.86;
+  mix-blend-mode: multiply;
 }
 
-.branch-canopy {
-  pointer-events: none;
+.library-arc-text {
+  fill: #09201d;
+  font-size: 102px;
+  letter-spacing: 0.13em;
+  paint-order: stroke;
+  stroke: #d0c6b48f;
+  stroke-width: 6.5px;
+  stroke-linejoin: round;
 }
 
 .branch-book {
-  cursor: pointer;
   pointer-events: auto;
-  outline: none;
-  transition: opacity 220ms ease;
+  transition: opacity 220ms;
 }
 
 .branch-book.is-dimmed {
@@ -110,18 +103,23 @@
 .branch-letter {
   font-family: var(--font-display);
   paint-order: stroke;
-  stroke: rgba(208, 198, 180, 0.46);
+  stroke: #d0c6b475;
   stroke-width: 3.5px;
   stroke-linejoin: round;
-  transition:
-    fill 180ms ease,
-    opacity 200ms ease;
+  transition: fill 180ms, opacity 200ms;
+}
+
+.branch-caption.visible,
+.branch-book.is-highlighted .branch-letter,
+.branch-book:focus-visible .branch-letter,
+.folio-stat:hover,
+.folio-stat:focus-visible {
+  opacity: 1;
 }
 
 .branch-book.is-highlighted .branch-letter,
 .branch-book:focus-visible .branch-letter {
   fill: #073831;
-  opacity: 1;
 }
 
 .branch-caption {
@@ -132,16 +130,11 @@
   margin: 0;
   white-space: nowrap;
   color: var(--parchment-ink-soft);
-  font-family: var(--font-serif);
-  font-size: clamp(14px, 1.15vw, 17px);
+  font: clamp(14px, 1.15vw, 17px) var(--font-serif);
   letter-spacing: 0.02em;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 220ms ease;
-}
-
-.branch-caption.visible {
-  opacity: 1;
+  transition: opacity 220ms;
 }
 
 .caption-title {
@@ -152,7 +145,6 @@
 
 .caption-meta {
   margin-left: 4px;
-  color: var(--parchment-ink-muted);
 }
 
 .compact-catalogue-list {
@@ -166,22 +158,112 @@
   gap: 8px 18px;
 }
 
+.compact-catalogue-list a,
+.caption-meta {
+  color: var(--parchment-ink-muted);
+}
+
 .compact-catalogue-list a {
   color: var(--parchment-ink);
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 500;
+  font: 500 15px var(--font-serif);
   text-decoration: none;
+}
+
+.ring-overlay,
+.collection-arc-link,
+.collection-arc-text,
+.library-arc-text,
+.crown-leaf,
+.branch-canopy {
+  pointer-events: none;
 }
 
 .compact-catalogue-list a:hover {
   color: var(--parchment-pine);
 }
 
+.folio-stats,
+.folio-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.folio-stats {
+  position: absolute;
+  top: clamp(20px, 3.6svh, 38px);
+  right: clamp(20px, 3.2vw, 46px);
+  z-index: 6;
+  gap: clamp(12px, 2svh, 20px);
+}
+
+.folio-stat {
+  gap: 1px;
+  color: var(--parchment-ink);
+  text-decoration: none;
+  text-align: right;
+  opacity: 0.88;
+  transition: color 180ms, opacity 180ms, transform 180ms;
+}
+
+.folio-stat:hover,
+.folio-stat:focus-visible {
+  color: var(--parchment-pine);
+  transform: translateX(-2px);
+}
+
+.folio-stat.is-alert .folio-stat-value {
+  color: #7d3c2b;
+}
+
+.folio-stat.is-alert:hover,
+.folio-stat.is-alert:focus-visible {
+  color: #5e2a1d;
+}
+
+.folio-stat-value {
+  font: 600 clamp(26px, 2.3vw, 36px)/0.92 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.folio-stat-label {
+  color: var(--parchment-ink-muted);
+  font: 600 9.5px var(--font-sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 /* Keep live wall-bending branches active down to 540px; only fall back to list on narrow phones */
 @media (max-width: 1020px) {
   .ring-stage {
     width: clamp(240px, min(68svh, 54vw), 560px);
+  }
+}
+
+@media (max-width: 780px) {
+  .folio-stats {
+    position: static;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: center;
+    gap: 24px;
+    margin-top: 14px;
+  }
+
+  .folio-stat {
+    align-items: center;
+    text-align: center;
+  }
+
+  .folio-stat:hover,
+  .folio-stat:focus-visible {
+    transform: translateY(-1px);
+  }
+
+  .folio-stat-value {
+    font-size: 24px;
   }
 }
 

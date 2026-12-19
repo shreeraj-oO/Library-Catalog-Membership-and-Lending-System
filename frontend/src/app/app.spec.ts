@@ -32,6 +32,16 @@ describe('App', () => {
     );
     expect(links).toEqual(['Copies', 'Members', 'Loans', 'Reservations']);
     expect(compiled.querySelector('.back-link')).toBeNull();
+
+    const stats = Array.from(compiled.querySelectorAll('.folio-stat')).map((el) => ({
+      value: el.querySelector('.folio-stat-value')?.textContent?.trim(),
+      label: el.querySelector('.folio-stat-label')?.textContent?.trim(),
+    }));
+    expect(stats).toEqual([
+      { value: '2', label: 'Available Copies' },
+      { value: '0', label: 'Active Loans' },
+      { value: '1', label: 'Overdue' },
+    ]);
   });
 
   it('should show ← BACK on the left and five section links on workspace routes', async () => {
@@ -58,8 +68,8 @@ describe('App', () => {
     expect(initial.items.every((item) => item.glyphs.length > 0)).toBe(true);
     expect(new Set(initial.items.map((item) => item.color)).size).toBe(store.books.length);
 
-    // Exceed hard branch cap to ensure overcrowding is prevented
-    const manyBooks = Array.from({ length: 14 }, (_, i) => ({
+    // Exceed hard branch cap (15) to verify asymmetric cap and cycling batches
+    const manyBooks = Array.from({ length: 20 }, (_, i) => ({
       bookId: i + 1,
       isbn: `97800000000${i}`,
       title: `Book Title ${i + 1}`,
@@ -68,9 +78,15 @@ describe('App', () => {
       category: 'Fiction',
       publicationYear: 2020,
     }));
-    const capped = buildBookBranchLayout(manyBooks);
-    expect(capped.shownBooks).toBe(MAX_BRANCH_BOOKS);
-    expect(capped.hiddenCount).toBe(14 - MAX_BRANCH_BOOKS);
+    const batch0 = buildBookBranchLayout(manyBooks, undefined, 0);
+    expect(batch0.shownBooks).toBe(MAX_BRANCH_BOOKS);
+    expect(batch0.hiddenCount).toBe(20 - MAX_BRANCH_BOOKS);
+    expect(batch0.batchCount).toBe(2);
+
+    const batch1 = buildBookBranchLayout(manyBooks, undefined, 1);
+    expect(batch1.batchIndex).toBe(1);
+    expect(batch1.shownBooks).toBe(5);
+    expect(batch1.items.every((b) => !batch0.items.some((a) => a.bookId === b.bookId))).toBe(true);
   });
 
   it('should enforce backend-matched loan issue, return, damaged, and delete rules', () => {

@@ -42,10 +42,12 @@ export interface BranchLayoutResult {
   shownBooks: number;
   hiddenCount: number;
   maxBranches: number;
+  batchIndex: number;
+  batchCount: number;
 }
 
-/** Hard cap so the home ring canopy never overcrowds regardless of catalogue size */
-export const MAX_BRANCH_BOOKS = 8;
+/** Hard cap: up to 15 books visible per organic canopy batch (asymmetric left/right spread) */
+export const MAX_BRANCH_BOOKS = 15;
 
 const CENTER_X = 500;
 const CENTER_Y = 500;
@@ -63,16 +65,22 @@ function barkRadiusAt(deg: number): number {
   const samples: [number, number][] = [
     [16, 466.3],
     [26, 460.8],
+    [40, 462.0],
+    [140, 466.0],
     [154, 471.7],
     [164, 473.6],
+    [180, 462.0],
     [196, 448.9],
     [204, 436.8],
+    [216, 452.0],
     [240, 461.5],
     [250, 454.5],
     [260, 464.9],
     [270, 482.1],
+    [322, 464.0],
     [334, 467.6],
     [344, 465.0],
+    [0, 468.0],
   ];
   let best = samples[0];
   let bestDiff = 999;
@@ -95,6 +103,8 @@ const BRANCH_COLORS = [
   '#2b5f65', // aged slate verdigris
   '#0e4b43', // bottle teal
   '#32685a', // coastal lichen
+  '#15463e', // dark fir
+  '#25595f', // storm teal
 ];
 
 interface Vec2 {
@@ -157,12 +167,7 @@ function seededUnit(seed: number): number {
   return (x - Math.floor(x)) * 2 - 1;
 }
 
-/**
- * Elastic boundary deflection: when a branch approaches or crosses the live
- * browser side edge (minX/maxX), it smoothly bows via a hyperbolic curve and
- * bends upward (upper boughs) or downward (lower boughs) along the wall while
- * conserving arc-length spacing so letters never clip or pile up.
- */
+/** Smooth C1 hyperbolic deflection so branches bend along the live viewport walls */
 function deflectAlongWalls(
   pt: Vec2,
   side: 'left' | 'right',
@@ -172,7 +177,7 @@ function deflectAlongWalls(
   const dir = side === 'right' ? 1 : -1;
   const bendDirY = isUpper ? -1 : 1;
   const softX = Math.max(36, Math.min(76, (walls.maxX - walls.minX) * 0.045));
-  const softY = 50;
+  const softY = 48;
 
   let x = pt.x;
   let y = pt.y;
@@ -193,7 +198,6 @@ function deflectAlongWalls(
     y += bendDirY * lost * 1.02;
   }
 
-  // Secondary top/bottom rim bow if a verticalized branch reaches the top/bottom edge
   if (y < walls.minY + softY) {
     const startY = walls.minY + softY;
     const pen = startY - y;
@@ -248,9 +252,9 @@ function buildCurveForSlot(
   const p3: Vec2 = {
     x:
       slot.side === 'left'
-        ? Math.max(-505, Math.min(-110, endX))
-        : Math.min(1505, Math.max(1110, endX)),
-    y: Math.max(145, Math.min(860, endY)),
+        ? Math.max(-525, Math.min(-100, endX))
+        : Math.min(1525, Math.max(1100, endX)),
+    y: Math.max(115, Math.min(895, endY)),
   };
 
   const dx = p3.x - start.x;
@@ -277,23 +281,32 @@ function buildCurveForSlot(
 }
 
 /**
- * Pure typographic organic branches hugged closely against the real bark contour
- * of tree-ring.webp. Responds live to viewport wall bounds by smoothly bending
- * upward/downward along the left and right edges of the screen.
+ * Pure typographic organic branches hugged against the real bark contour.
+ * Supports up to MAX_BRANCH_BOOKS (15) books at once in a natural asymmetric
+ * layout (8 right, 7 left), preserving longest-first sorting within the active
+ * batch and supporting deterministic batch cycling across > 15 books.
  */
 export function buildBookBranchLayout(
   books: Book[],
   walls: ViewportWallBounds = DEFAULT_WALLS,
+  requestedBatch = 0,
 ): BranchLayoutResult {
   const validBooks = books.filter((b) => b.title.trim().length > 0);
-  const capped = [...validBooks]
-    .sort((a, b) => b.title.length - a.title.length)
-    .slice(0, MAX_BRANCH_BOOKS);
+  const batchCount = Math.max(1, Math.ceil(validBooks.length / MAX_BRANCH_BOOKS));
+  const batchIndex = ((requestedBatch % batchCount) + batchCount) % batchCount;
 
-  // Subtle side-margin scale factor when the window narrows
-  const availSide = Math.max(80, Math.min(0 - walls.minX, walls.maxX - 1000));
-  const tightScale = Math.max(0.76, Math.min(1, availSide / 320));
+  // Preserve original longest-first sorting across the catalogue, then pick the active batch
+  const sortedAll = [...validBooks].sort((a, b) => b.title.length - a.title.length);
+  const start = batchIndex * MAX_BRANCH_BOOKS;
+  let activeSlice = sortedAll.slice(start, start + MAX_BRANCH_BOOKS);
+  if (activeSlice.length === 0 && sortedAll.length > 0) {
+    activeSlice = sortedAll.slice(0, MAX_BRANCH_BOOKS);
+  }
+  // Keep longest titles on primary boughs inside the active batch as well
+  activeSlice.sort((a, b) => b.title.length - a.title.length);
 
+  // Asymmetric organic canopy: 8 right slots + 7 left slots = 15 max.
+  // First 4 per side match the proven clean layout for smaller catalogues.
   const rightSlots: BranchSlot[] = [
     { side: 'right', angleDeg: 334, length: 410, bendY: -64, sWave: 40, depth: 0 },
     { side: 'right', angleDeg: 26, length: 355, bendY: 62, sWave: -38, depth: 0 },
@@ -314,6 +327,35 @@ export function buildBookBranchLayout(
       sWave: 24,
       depth: 1,
       forkFrom: { slotIdx: 1, t: 0.28, offsetX: 14, offsetY: -56 },
+    },
+    // Extended asymmetric outer canopy (slots 4–7 on right)
+    { side: 'right', angleDeg: 356, length: 310, bendY: -4, sWave: 28, depth: 0 },
+    {
+      side: 'right',
+      angleDeg: 322,
+      length: 295,
+      bendY: -78,
+      sWave: -24,
+      depth: 1,
+      forkFrom: { slotIdx: 0, t: 0.22, offsetX: -12, offsetY: -78 },
+    },
+    {
+      side: 'right',
+      angleDeg: 40,
+      length: 270,
+      bendY: 76,
+      sWave: 24,
+      depth: 1,
+      forkFrom: { slotIdx: 1, t: 0.26, offsetX: -10, offsetY: 78 },
+    },
+    {
+      side: 'right',
+      angleDeg: 4,
+      length: 215,
+      bendY: 10,
+      sWave: -20,
+      depth: 2,
+      forkFrom: { slotIdx: 4, t: 0.56, offsetX: 28, offsetY: -58 },
     },
   ];
 
@@ -338,13 +380,39 @@ export function buildBookBranchLayout(
       depth: 1,
       forkFrom: { slotIdx: 1, t: 0.28, offsetX: -14, offsetY: -56 },
     },
+    // Extended asymmetric outer canopy (slots 4–6 on left)
+    { side: 'left', angleDeg: 180, length: 300, bendY: 4, sWave: -28, depth: 0 },
+    {
+      side: 'left',
+      angleDeg: 216,
+      length: 285,
+      bendY: -82,
+      sWave: 24,
+      depth: 1,
+      forkFrom: { slotIdx: 0, t: 0.24, offsetX: 10, offsetY: -80 },
+    },
+    {
+      side: 'left',
+      angleDeg: 140,
+      length: 260,
+      bendY: 78,
+      sWave: -22,
+      depth: 1,
+      forkFrom: { slotIdx: 1, t: 0.24, offsetX: 10, offsetY: 78 },
+    },
   ];
 
+  // Fill asymmetrically (right gets even indices + the 15th book)
   const rightBooks: Book[] = [];
   const leftBooks: Book[] = [];
-  for (let i = 0; i < capped.length; i++) {
-    if (i % 2 === 0) rightBooks.push(capped[i]);
-    else leftBooks.push(capped[i]);
+  for (let i = 0; i < activeSlice.length; i++) {
+    if (i % 2 === 0 && rightBooks.length < rightSlots.length) {
+      rightBooks.push(activeSlice[i]);
+    } else if (leftBooks.length < leftSlots.length) {
+      leftBooks.push(activeSlice[i]);
+    } else if (rightBooks.length < rightSlots.length) {
+      rightBooks.push(activeSlice[i]);
+    }
   }
 
   const items: BranchItem[] = [];
@@ -360,7 +428,6 @@ export function buildBookBranchLayout(
       const curve = buildCurveForSlot(slot, curves);
       curves[i] = curve;
 
-      // Keep reading direction natural left-to-right
       const drawCurve =
         side === 'right'
           ? curve
@@ -383,9 +450,9 @@ export function buildBookBranchLayout(
       const usableLen = totalLen * 0.92;
       const startPad = side === 'right' ? totalLen * 0.02 : totalLen * 0.06;
       const stepUnit = usableLen / weightSum;
-      const baseFont = Math.max(17, Math.min(31, stepUnit * 1.48 * tightScale));
+      const densityScale = activeSlice.length > 10 ? 0.9 : 1;
+      const baseFont = Math.max(15.5, Math.min(30, stepUnit * 1.48 * tightScaleFor(walls) * densityScale));
 
-      // Compute deflected positions first so tangents follow the real screen-edge bend!
       interface RawSlot {
         ch: string;
         ci: number;
@@ -409,6 +476,7 @@ export function buildBookBranchLayout(
       }
 
       const glyphs: BranchGlyph[] = [];
+      const ts = tightScaleFor(walls);
       for (let k = 0; k < rawSlots.length; k++) {
         const cur = rawSlots[k];
         const prev = rawSlots[Math.max(0, k - 1)].pt;
@@ -429,10 +497,11 @@ export function buildBookBranchLayout(
         const tanLen = Math.hypot(dx, dy) || 1;
         const nx = -dy / tanLen;
         const ny = dx / tanLen;
-        const waveOffset = (Math.sin(cur.ci * 0.85 + i * 1.7) * 4.2 + seededUnit(seed) * 2.5) * tightScale;
-        const microRot = seededUnit(seed + 19) * 6.5 + Math.cos(cur.ci * 0.9) * 3.5;
+        const waveOffset =
+          (Math.sin(cur.ci * 0.85 + i * 1.7) * 3.8 + seededUnit(seed) * 2.2) * ts;
+        const microRot = seededUnit(seed + 19) * 6.0 + Math.cos(cur.ci * 0.9) * 3.2;
 
-        const fontSize = Math.round(baseFont * (0.82 + barkProximity * 0.36) * 10) / 10;
+        const fontSize = Math.round(baseFont * (0.82 + barkProximity * 0.34) * 10) / 10;
         const fontWeight = barkProximity > 0.6 ? 700 : barkProximity > 0.28 ? 600 : 500;
         const opacity = Math.round((0.78 + barkProximity * 0.22) * 100) / 100;
 
@@ -451,8 +520,8 @@ export function buildBookBranchLayout(
       const color = BRANCH_COLORS[colorIdx % BRANCH_COLORS.length];
       colorIdx++;
 
-      const stiffness = slot.depth === 0 ? 54 + (i % 2) * 10 : 38 + (i % 2) * 8;
-      const damping = slot.depth === 0 ? 7.4 : 5.4;
+      const stiffness = slot.depth === 0 ? 54 + (i % 2) * 10 : slot.depth === 1 ? 40 + (i % 2) * 6 : 32;
+      const damping = slot.depth === 0 ? 7.4 : slot.depth === 1 ? 5.6 : 4.8;
       const swaySign = side === 'right' ? (isUpper ? -1 : 1) : isUpper ? 1 : -1;
       const deflectedAnchor = deflectAlongWalls(
         { x: curve.anchorX, y: curve.anchorY },
@@ -490,5 +559,12 @@ export function buildBookBranchLayout(
     shownBooks: items.length,
     hiddenCount: Math.max(0, validBooks.length - items.length),
     maxBranches: MAX_BRANCH_BOOKS,
+    batchIndex,
+    batchCount,
   };
+}
+
+function tightScaleFor(walls: ViewportWallBounds): number {
+  const availSide = Math.max(80, Math.min(0 - walls.minX, walls.maxX - 1000));
+  return Math.max(0.74, Math.min(1, availSide / 320));
 }

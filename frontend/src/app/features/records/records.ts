@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnInit, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -70,7 +70,7 @@ function addDaysIso(iso: string, days: number): string {
     `,
   ],
 })
-export class Records {
+export class Records implements OnInit {
   readonly store = inject(LibraryStore);
   private readonly route = inject(ActivatedRoute);
   private readonly transition = inject(RingTransitionService);
@@ -172,6 +172,13 @@ export class Records {
   private cachedRows: RecordRow[] = [];
   private cachedStatuses: string[] = ['All'];
   private cachedShelves: string[] = ['All'];
+
+  ngOnInit(): void {
+    const initialStatus = this.route.snapshot.queryParamMap.get('status');
+    if (initialStatus) {
+      this.status = initialStatus.toUpperCase();
+    }
+  }
 
   @HostListener('window:keydown.escape')
   onEscape(): void {

@@ -41,6 +41,9 @@ export class LibraryStore {
   /** Bumped on every mutation so memoized views refresh cleanly. */
   readonly version = signal(0);
 
+  /** Persists home-page branch batch cycling across visits to secondary pages. */
+  branchVisitOffset = 0;
+
   books: Book[] = [
     {
       bookId: 1,

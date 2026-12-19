@@ -1,5 +1,5 @@
   <section #stageSection class="ring-stage-fixed" aria-labelledby="library-wordmark">
-  <h1 id="library-wordmark" class="sr-only">Library — The Collection</h1>
+  <h1 id="library-wordmark" class="sr-only">Library — The Catalogue</h1>
 
   <div #ringStage class="ring-stage">
     <app-tree-ring-canvas [scrollProgress]="scrollProgress()" />
@@ -82,7 +82,7 @@
       <a
         class="collection-arc-link"
         routerLink="/books"
-        aria-label="The Collection — open book catalogue"
+        aria-label="The Catalogue — open book catalogue"
         (click)="openCatalogue($event)"
         (mouseenter)="onCollectionHover(true)"
         (mouseleave)="onCollectionHover(false)"
@@ -95,7 +95,7 @@
         />
         <text class="collection-arc-text">
           <textPath href="#collection-arc" startOffset="50%" text-anchor="middle">
-            THE COLLECTION
+            THE CATALOGUE
           </textPath>
         </text>
       </a>
@@ -130,4 +130,19 @@
       </li>
     }
   </ul>
+
+  <aside class="folio-stats" aria-label="Library summary">
+    @for (stat of stats; track stat.label) {
+      <a
+        class="folio-stat"
+        [class.is-alert]="stat.isAlert"
+        [routerLink]="stat.path"
+        [queryParams]="{ status: stat.status }"
+        (click)="openStat(stat.path, stat.status, $event)"
+      >
+        <span class="folio-stat-value">{{ stat.count }}</span>
+        <span class="folio-stat-label">{{ stat.label }}</span>
+      </a>
+    }
+  </aside>
 </section>

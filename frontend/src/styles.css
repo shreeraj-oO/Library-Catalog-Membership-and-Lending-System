@@ -458,14 +458,6 @@ body.home-theme a:focus-visible {
   cursor: pointer;
 }
 
-.row-end-group {
-  display: flex;
-  align-items: center;
-  justify-content: end;
-  gap: 14px;
-  white-space: nowrap;
-}
-
 .bulk-delete-button {
   height: 34px;
   padding: 0 12px;
@@ -780,38 +772,39 @@ body.home-theme a:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* Archival tree-ring dot status indicator — zero pill boxes, pure typography + ring mark */
+/* Archival tree-ring dot status eyebrow seated cleanly above the record title */
 .status-indicator {
-  justify-self: end;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 0;
+  gap: 6px;
+  margin-bottom: 2px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--ws-text);
   font-family: var(--font-serif);
-  font-size: 15px;
+  font-size: 12.5px;
   font-weight: 500;
   font-style: italic;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
   text-transform: capitalize;
   white-space: nowrap;
 }
 
 .status-ring {
   position: relative;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
-  border: 1.5px solid var(--status-active);
+  border: 1.3px solid var(--status-active);
 }
 
 .status-ring::after {
   content: '';
   position: absolute;
-  inset: 2px;
+  inset: 1.7px;
   border-radius: 50%;
   background: var(--status-active);
 }
@@ -940,7 +933,6 @@ body.home-theme a:focus-visible {
     grid-row: 2;
   }
 
-  .status-indicator,
   .record-actions {
     grid-column: 2;
     grid-row: 1;

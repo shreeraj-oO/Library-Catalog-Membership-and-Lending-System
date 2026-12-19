@@ -69,9 +69,15 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
     shownBooks: 0,
     hiddenCount: 0,
     maxBranches: MAX_BRANCH_BOOKS,
+    batchIndex: 0,
+    batchCount: 1,
   };
   private touchLastY: number | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private readonly visitBatchBase = this.store.branchVisitOffset++;
+
+  // Scroll-cycle rotates batches every ~3.2 scroll units (only visible when > 15 books)
+  private readonly scrollBatchIndex = signal(0);
 
   // Demand-driven spring physics state (matches TreeRingCanvas barkBreath equation 1:1)
   private rafId = 0;
@@ -83,9 +89,17 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   private branchSprings = new Map<number, SpringState>();
   private destroyed = false;
 
+  private updateScrollBatch(): void {
+    const step = Math.floor(Math.abs(this.scrollProgress()) / 3.2);
+    if (step !== this.scrollBatchIndex()) {
+      this.scrollBatchIndex.set(step);
+    }
+  }
+
   private readonly onWheelBound = (event: WheelEvent) => {
     event.preventDefault();
     this.scrollProgress.update((v) => v + event.deltaY * 0.0028);
+    this.updateScrollBatch();
     this.schedulePhysics();
   };
 
@@ -101,6 +115,7 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
       const dy = this.touchLastY - y;
       this.touchLastY = y;
       this.scrollProgress.update((v) => v + dy * 0.0055);
+      this.updateScrollBatch();
       this.schedulePhysics();
       event.preventDefault();
     }
@@ -183,22 +198,38 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
       this.scrollProgress.update((v) => v + (event.key === 'ArrowDown' ? 0.35 : 0.9));
+      this.updateScrollBatch();
       this.schedulePhysics();
     } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
       this.scrollProgress.update((v) => v - (event.key === 'ArrowUp' ? 0.35 : 0.9));
+      this.updateScrollBatch();
       this.schedulePhysics();
     }
   }
 
   get branches(): BranchLayoutResult {
     const w = this.wallBounds();
+    const activeBatch = this.visitBatchBase + this.scrollBatchIndex();
     const booksKey = this.store.books.map((book) => `${book.bookId ?? ''}:${book.title}`).join('|');
-    const key = `${booksKey}#${w.minX},${w.maxX},${w.minY},${w.maxY}`;
+    const key = `${booksKey}#${w.minX},${w.maxX},${w.minY},${w.maxY}#${activeBatch}`;
     if (key !== this.lastKey) {
       this.lastKey = key;
-      this.cachedLayout = buildBookBranchLayout(this.store.books, w);
+      this.cachedLayout = buildBookBranchLayout(this.store.books, w, activeBatch);
     }
     return this.cachedLayout;
+  }
+
+  get stats(): { label: string; count: number; path: string; status: string; isAlert: boolean }[] {
+    // Reading store.version() ensures live updates when records mutate
+    void this.store.version();
+    const availableCopies = this.store.copies.filter((c) => c.copyStatus === 'AVAILABLE').length;
+    const activeLoans = this.store.loans.filter((l) => l.loanStatus === 'ACTIVE').length;
+    const overdueLoans = this.store.loans.filter((l) => l.loanStatus === 'OVERDUE').length;
+    return [
+      { label: 'Available Copies', count: availableCopies, path: '/copies', status: 'AVAILABLE', isAlert: false },
+      { label: 'Active Loans', count: activeLoans, path: '/loans', status: 'ACTIVE', isAlert: false },
+      { label: 'Overdue', count: overdueLoans, path: '/loans', status: 'OVERDUE', isAlert: overdueLoans > 0 },
+    ];
   }
 
   onCollectionHover(active: boolean): void {
@@ -217,6 +248,10 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   openBook(book: Book, event: MouseEvent): void {
     const q = encodeURIComponent(book.title);
     this.transition.navigate(`/books?search=${q}`, event);
+  }
+
+  openStat(path: string, status: string, event: MouseEvent): void {
+    this.transition.navigate(`${path}?status=${encodeURIComponent(status)}`, event);
   }
 
   private schedulePhysics(): void {

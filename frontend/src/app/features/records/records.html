@@ -201,6 +201,10 @@
             />
           }
           <div class="record-primary">
+            <span class="status-indicator" [attr.data-status]="row.status">
+              <i class="status-ring" aria-hidden="true"></i>
+              {{ row.status.toLowerCase() }}
+            </span>
             <h2>{{ row.title }}</h2>
             <p>{{ row.subtitle }}</p>
           </div>
@@ -212,17 +216,11 @@
               </div>
             }
           </dl>
-          <div class="row-end-group">
-            <span class="status-indicator" [attr.data-status]="row.status">
-              <i class="status-ring" aria-hidden="true"></i>
-              {{ row.status.toLowerCase() }}
-            </span>
-            <div class="record-actions">
-              @if (kind === 'loans' && row.status !== 'RETURNED') {
-                <button type="button" (click)="openReturn(row.id)">Return</button>
-              }
-              <button type="button" (click)="openEdit(row.id)">Edit</button>
-            </div>
+          <div class="record-actions">
+            @if (kind === 'loans' && row.status !== 'RETURNED') {
+              <button type="button" (click)="openReturn(row.id)">Return</button>
+            }
+            <button type="button" (click)="openEdit(row.id)">Edit</button>
           </div>
         </article>
       } @empty {
