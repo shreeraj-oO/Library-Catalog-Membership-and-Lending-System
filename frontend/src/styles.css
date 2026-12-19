@@ -7,9 +7,17 @@ body {
   min-width: 320px;
   min-height: 100%;
   margin: 0;
-  background: #e9e6dc;
-  color: #26382d;
+  background: #e8dcc3;
+  color: #293b30;
   font-family: 'Avenir Next', 'Helvetica Neue', 'Trebuchet MS', sans-serif;
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse at 20% 5%, #fff5df66, transparent 55%),
+    radial-gradient(ellipse at 95% 95%, #95774b24, transparent 60%),
+    repeating-linear-gradient(97deg, #735b3508 0 1px, transparent 1px 4px);
+  background-attachment: fixed;
 }
 
 button,
@@ -26,18 +34,18 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #23634f;
+  outline: 2px solid #287e73;
   outline-offset: 3px;
 }
 ::selection {
   color: #fff;
-  background: #326a57;
+  background: #28685e;
 }
 
 .workspace-page {
   width: min(1200px, calc(100% - clamp(36px, 10vw, 152px)));
   margin: 0 auto;
-  padding: clamp(30px, 5vw, 68px) 0 70px;
+  padding: clamp(24px, 3.5vw, 48px) 0 28px;
 }
 
 .workspace-heading {
@@ -45,14 +53,14 @@ select:focus-visible {
   align-items: end;
   justify-content: space-between;
   gap: 18px;
-  padding-bottom: 22px;
-  border-bottom: 1px solid #a4ad9e;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #b1a58b;
 }
 
 .workspace-kicker {
   margin: 0 0 7px;
-  color: #416552;
-  font-size: 12px;
+  color: #316b60;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.07em;
 }
@@ -61,19 +69,19 @@ select:focus-visible {
   margin: 0;
   color: #263b30;
   font:
-    400 clamp(34px, 4vw, 52px)/1.05 Baskerville,
+    400 clamp(30px, 3.3vw, 44px)/1.05 Baskerville,
     'Iowan Old Style',
     'Palatino Linotype',
     serif;
 }
 
 .primary-button {
-  min-height: 42px;
-  padding: 0 20px;
-  border: 1px solid #315d48;
+  min-height: 38px;
+  padding: 0 17px;
+  border: 1px solid #28685e;
   border-radius: 999px;
   color: #fffdf5;
-  background: #315d48;
+  background: #28685e;
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
@@ -82,7 +90,7 @@ select:focus-visible {
     transform 160ms ease;
 }
 .primary-button:hover {
-  background: #244735;
+  background: #205449;
 }
 .primary-button:active {
   transform: translateY(1px);
@@ -93,7 +101,7 @@ select:focus-visible {
   flex-wrap: wrap;
   align-items: end;
   gap: 14px 20px;
-  padding: 22px 0;
+  padding: 16px 0;
 }
 
 .workspace-filters label {
@@ -109,14 +117,14 @@ select:focus-visible {
 }
 .workspace-filters input,
 .workspace-filters select {
-  min-height: 42px;
+  min-height: 38px;
   width: 100%;
   padding: 8px 12px;
   border: 1px solid #9aa895;
   border-radius: 4px;
   color: #26382d;
-  background: #f5f2e9;
-  font-size: 15px;
+  background: #f1e7d3;
+  font-size: 14px;
   font-weight: 400;
 }
 .workspace-filters select {
@@ -143,15 +151,15 @@ select:focus-visible {
   grid-template-columns: minmax(170px, 0.9fr) minmax(0, 2fr) auto;
   align-items: center;
   gap: 18px 26px;
-  padding: 21px 0;
-  border-bottom: 1px solid #b2bbac;
+  padding: 15px 0;
+  border-bottom: 1px solid #b8ad94;
 }
 
 .record-primary h2 {
   margin: 0;
   color: #293c30;
   font:
-    400 25px/1.15 Baskerville,
+    400 21px/1.15 Baskerville,
     'Iowan Old Style',
     'Palatino Linotype',
     serif;
@@ -160,7 +168,7 @@ select:focus-visible {
 .record-primary p {
   margin: 5px 0 0;
   color: #506453;
-  font-size: 14px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
@@ -179,7 +187,7 @@ select:focus-visible {
 .record-fields dd {
   margin: 0;
   color: #2d3d31;
-  font-size: 14px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
@@ -188,9 +196,9 @@ select:focus-visible {
   padding: 6px 10px;
   border: 1px solid #9ca997;
   border-radius: 999px;
-  color: #364b3a;
-  background: #dce3d6;
-  font-size: 12px;
+  color: #28574d;
+  background: #c9d9c5;
+  font-size: 11px;
   font-weight: 600;
   text-transform: capitalize;
 }

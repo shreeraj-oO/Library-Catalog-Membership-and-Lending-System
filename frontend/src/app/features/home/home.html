@@ -1,0 +1,49 @@
+<div class="home-page">
+  <section class="home-intro" aria-labelledby="home-title">
+    <div class="intro-title">
+      <p class="home-kicker">Reading room</p>
+      <h1 id="home-title">Library</h1>
+      <a class="collection-link" routerLink="/books">The collection <span aria-hidden="true">↗</span></a>
+    </div>
+
+    <div class="ring-art" aria-hidden="true">
+      @for (size of rings; track size) {
+        <span [style.--ring-size]="size + '%'" [style.--ring-angle]="size * 2 + 'deg'"></span>
+      }
+    </div>
+
+    <a class="intro-index" routerLink="/books">
+      <span class="index-number">{{ store.books.length }}</span>
+      <span>Titles in the catalogue</span>
+    </a>
+  </section>
+
+  <div class="home-details">
+    <section class="featured-section" aria-labelledby="featured-title">
+      <div class="section-heading">
+        <h2 id="featured-title">From the catalogue</h2>
+        <a routerLink="/books">View all <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="featured-list">
+        @for (book of featuredBooks(); track book.bookId) {
+          <a class="featured-book" routerLink="/books">
+            <span class="book-title">{{ book.title }}</span>
+            <span class="book-author">{{ book.authorName }}</span>
+            <span class="book-category">{{ book.category }}</span>
+          </a>
+        } @empty {
+          <p class="home-empty">No books in the catalogue yet.</p>
+        }
+      </div>
+    </section>
+
+    <section class="sections-summary" aria-labelledby="sections-title">
+      <div class="section-heading"><h2 id="sections-title">Library records</h2></div>
+      @for (section of sections; track section.path) {
+        <a class="summary-row" [routerLink]="section.path">
+          <span>{{ section.label }}</span><span>{{ section.count() }} <i aria-hidden="true">↗</i></span>
+        </a>
+      }
+    </section>
+  </div>
+</div>
