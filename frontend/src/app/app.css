@@ -1,0 +1,220 @@
+:host {
+  display: block;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.archive-app {
+  position: relative;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: none;
+  color: var(--ws-text);
+}
+
+.parchment-backdrop,
+.workspace-paper-wash,
+.workspace-grain,
+.center-iris {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Static antique parchment with subtle warm brown tint — never scrolls */
+.parchment-backdrop {
+  z-index: 0;
+  background-color: var(--parchment-base);
+  background-image:
+    radial-gradient(ellipse at 50% 46%, rgba(226, 211, 185, 0.24), rgba(92, 68, 44, 0.22) 94%),
+    url('/assets/parchment-tile.webp');
+  background-repeat: no-repeat, repeat;
+  background-size: cover, 640px 640px;
+}
+
+/* Darker forest-pine gradient multiplied directly over rough cotton-rag parchment */
+.workspace-paper-wash {
+  z-index: 1;
+  background-image:
+    radial-gradient(ellipse at 50% 8%, #3c544b 0%, #243630 56%, #17231f 100%),
+    url('/assets/parchment-tile.webp');
+  background-repeat: no-repeat, repeat;
+  background-size: cover, 560px 560px;
+  background-blend-mode: multiply;
+  transition: opacity 380ms ease;
+}
+
+.workspace-grain {
+  z-index: 2;
+  background: url('/assets/parchment-tile.webp') repeat;
+  background-size: 460px 460px;
+  mix-blend-mode: soft-light;
+  filter: contrast(1.9) saturate(0.32);
+  opacity: 0.72;
+  transition: opacity 380ms ease;
+}
+
+.home-experience .workspace-paper-wash,
+.home-experience .workspace-grain {
+  opacity: 0;
+}
+
+.center-iris {
+  z-index: 15;
+  background: radial-gradient(circle at 50% 50%, rgba(18, 30, 26, 0.96), rgba(22, 36, 31, 0.98) 65%);
+  clip-path: circle(0% at 50% 50%);
+  opacity: 0;
+}
+
+.archive-main {
+  position: relative;
+  z-index: 5;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+}
+
+.home-experience {
+  color: var(--parchment-ink);
+}
+
+.archive-app[data-transition='zooming-in'] .archive-main {
+  animation: zoomIntoRing 430ms cubic-bezier(0.55, 0.04, 0.25, 1) forwards;
+}
+
+.archive-app[data-transition='zooming-in'] .page-nav,
+.archive-app[data-transition='zooming-out'] .page-nav {
+  opacity: 0;
+}
+
+.archive-app[data-transition='zooming-in'] .center-iris {
+  animation: irisOpen 430ms cubic-bezier(0.55, 0.04, 0.25, 1) forwards;
+}
+
+.archive-app[data-transition='entering-page'] .archive-main {
+  animation: emergeFromCenter 390ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.archive-app[data-transition='zooming-out'] .archive-main {
+  animation: convergeToCenter 270ms cubic-bezier(0.45, 0, 0.85, 0.5) forwards;
+}
+
+.archive-app[data-transition='returning-home'] .archive-main {
+  animation: returnFromRing 390ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.page-nav {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px clamp(16px, 3.2vw, 44px) calc(18px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--aged-dark-border);
+  transition: opacity 180ms ease;
+}
+
+.back-link {
+  position: absolute;
+  left: clamp(16px, 3.2vw, 44px);
+  padding: 2px 6px 2px 0;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: clamp(12px, 1vw, 14px);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.back-link:hover {
+  color: var(--ws-accent-bright);
+  transform: translateX(-3px);
+}
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px clamp(20px, 4.4vw, 68px);
+}
+
+.nav-links a {
+  padding: 2px 6px;
+  color: rgba(255, 255, 255, 0.8);
+  font-family: var(--font-serif);
+  font-size: clamp(19px, 1.65vw, 24px);
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  line-height: 1.15;
+  text-decoration: none;
+  transition:
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.nav-links a:hover {
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.nav-links a.active {
+  color: #fff;
+  text-shadow: 0 0 14px rgba(152, 222, 209, 0.35);
+}
+
+.home-experience .page-nav {
+  border-top: 0;
+  padding: 16px clamp(16px, 4vw, 48px)
+    calc(clamp(22px, 3.6svh, 38px) + env(safe-area-inset-bottom, 0px));
+}
+
+.home-experience .nav-links {
+  gap: 10px clamp(26px, 6.4vw, 98px);
+}
+
+.home-experience .nav-links a {
+  color: var(--parchment-ink);
+  font-size: clamp(22px, 2.05vw, 30px);
+  opacity: 0.92;
+  text-shadow: none;
+}
+
+.home-experience .nav-links a:hover {
+  color: var(--parchment-pine);
+  opacity: 1;
+}
+
+@media (max-width: 780px) {
+  .page-nav:not(.home-experience .page-nav) {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .back-link {
+    position: static;
+  }
+  .nav-links {
+    gap: 6px 16px;
+  }
+  .nav-links a {
+    font-size: 16px;
+  }
+  .home-experience .nav-links {
+    gap: 8px 22px;
+  }
+  .home-experience .nav-links a {
+    font-size: 20px;
+  }
+}

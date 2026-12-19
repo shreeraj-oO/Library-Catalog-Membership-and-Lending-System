@@ -1,1 +1,1018 @@
-/* You can add global styles to this file, and also import other style files */
+:root {
+  /* Warm antique brownish aged parchment (Home) */
+  --parchment-base: #c7bba6;
+  --parchment-ink: #172822;
+  --parchment-ink-soft: #263d34;
+  --parchment-ink-muted: #3d4f43;
+  --parchment-pine: #154d42;
+  --parchment-pine-hover: #0a332b;
+
+  /* Deeper aged forest-pine textured paper theme with crisp white text (Secondary Pages) */
+  --aged-dark-base: #22322d;
+  --aged-dark-surface: rgba(20, 32, 28, 0.62);
+  --aged-dark-modal: rgba(25, 38, 34, 0.96);
+  --aged-dark-input: rgba(16, 26, 23, 0.58);
+  --aged-dark-row-hover: rgba(255, 255, 255, 0.06);
+  --aged-dark-border: rgba(246, 243, 236, 0.16);
+  --aged-dark-border-strong: rgba(246, 243, 236, 0.28);
+
+  --ws-text: #ffffff;
+  --ws-text-secondary: rgba(255, 255, 255, 0.84);
+  --ws-text-muted: rgba(255, 255, 255, 0.64);
+  --ws-accent: #225e53;
+  --ws-accent-hover: #1b4d44;
+  --ws-accent-bright: #98ded1;
+
+  --status-active: #96ded1;
+  --status-issued: #f0e4c8;
+  --status-alert: #f0a890;
+  --status-muted: rgba(226, 232, 228, 0.62);
+
+  --font-serif:
+    'EB Garamond', 'Cormorant Garamond', Baskerville, 'Iowan Old Style', 'Palatino Linotype',
+    Georgia, serif;
+  --font-display:
+    'Cormorant Garamond', 'EB Garamond', Baskerville, 'Iowan Old Style', 'Palatino Linotype',
+    Georgia, serif;
+  --font-sans: 'Avenir Next', 'Inter', 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-width: 320px;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: var(--font-sans);
+  background-color: var(--parchment-base);
+  color: var(--ws-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--ws-accent-bright);
+  outline-offset: 2px;
+}
+
+body.home-theme button:focus-visible,
+body.home-theme a:focus-visible {
+  outline-color: var(--parchment-pine);
+}
+
+::selection {
+  color: #f6f4ef;
+  background: var(--ws-accent);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* =====================================================================
+   Secondary Workspace Pages — Soft aged textured sage-pine paper,
+   crisp white typography, compact top bar with slanted book divider,
+   fixed viewport with inner-list scrolling only.
+   ===================================================================== */
+
+.workspace-page {
+  width: 100%;
+  max-width: 1360px;
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 14px clamp(16px, 3vw, 40px) 0;
+  color: var(--ws-text);
+}
+
+.workspace-topbar {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--aged-dark-border);
+}
+
+.workspace-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.workspace-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ws-text-secondary);
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.workspace-kicker a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ws-text);
+  text-decoration: none;
+  opacity: 0.92;
+  transition: opacity 160ms ease, color 160ms ease;
+}
+
+.workspace-kicker a:hover {
+  opacity: 1;
+  color: var(--ws-accent-bright);
+}
+
+.slanted-book-divider {
+  width: 16px;
+  height: 16px;
+  color: var(--ws-accent-bright);
+  transform: rotate(-16deg);
+  flex-shrink: 0;
+  transition: transform 200ms ease;
+}
+
+.workspace-kicker a:hover + .slanted-book-divider {
+  transform: rotate(-5deg) scale(1.06);
+}
+
+.workspace-title-group h1 {
+  margin: 0;
+  color: var(--ws-text);
+  font-family: var(--font-display);
+  font-size: clamp(26px, 2.4vw, 33px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.record-count {
+  padding: 1px 8px;
+  border: 1px solid var(--aged-dark-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ws-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.workspace-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.workspace-controls input[type='search'],
+.workspace-controls select {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--aged-dark-border-strong);
+  border-radius: 3px;
+  color: var(--ws-text);
+  background: var(--aged-dark-input);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.workspace-controls input[type='search'] {
+  width: clamp(160px, 20vw, 250px);
+}
+
+.workspace-controls input[type='search']::placeholder {
+  color: var(--ws-text-muted);
+}
+
+.workspace-controls input[type='search']:hover,
+.workspace-controls select:hover {
+  border-color: rgba(255, 255, 255, 0.52);
+}
+
+.workspace-controls select {
+  min-width: 132px;
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.workspace-controls select option {
+  background: #2b3c37;
+  color: #ffffff;
+}
+
+.filter-toggle-button {
+  height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--aged-dark-border-strong);
+  border-radius: 3px;
+  color: var(--ws-text-secondary);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.filter-toggle-button:hover,
+.filter-toggle-button.open,
+.filter-toggle-button.active {
+  border-color: rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.filter-badge {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--ws-accent);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* Slim collapsible granular filter drawer sitting above the scrollable list */
+.granular-filter-bar {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--aged-dark-border);
+  background: rgba(20, 32, 29, 0.34);
+}
+
+.granular-filter-bar label {
+  display: grid;
+  gap: 3px;
+  color: var(--ws-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.granular-filter-bar input,
+.granular-filter-bar select {
+  height: 30px;
+  min-width: 126px;
+  padding: 0 8px;
+  border: 1px solid var(--aged-dark-border-strong);
+  border-radius: 3px;
+  color: #ffffff;
+  background: rgba(18, 28, 25, 0.58);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color-scheme: dark;
+}
+
+.granular-filter-bar input[type='number'] {
+  width: 96px;
+  min-width: 80px;
+}
+
+.granular-filter-bar input::placeholder {
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.granular-filter-bar select option {
+  background: #2b3c37;
+  color: #ffffff;
+}
+
+.clear-filters-button {
+  height: 30px;
+  padding: 0 10px;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--ws-accent-bright);
+  cursor: pointer;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.clear-filters-button:hover {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.filter-range-warning {
+  margin: 0;
+  padding: 6px 12px;
+  color: #f4c6b5;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-style: italic;
+  border-bottom: 1px solid rgba(240, 168, 144, 0.25);
+  background: rgba(68, 34, 24, 0.26);
+}
+
+.primary-button {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 3px;
+  color: #ffffff;
+  background: var(--ws-accent);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    transform 120ms ease;
+}
+
+.primary-button:hover {
+  background: var(--ws-accent-hover);
+  border-color: rgba(255, 255, 255, 0.48);
+}
+
+.primary-button:active {
+  transform: translateY(1px);
+}
+
+/* Inner scrollable records container — ONLY this area scrolls */
+.record-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.record-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.record-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.record-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+
+.record-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.record-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.record-card {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.05fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--aged-dark-border);
+  transition: background 140ms ease;
+}
+
+.record-card.has-select {
+  grid-template-columns: 24px minmax(190px, 1.05fr) minmax(0, 2fr) auto;
+}
+
+.record-card.is-selected {
+  background: rgba(240, 168, 144, 0.12);
+}
+
+.record-checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #c86d54;
+  cursor: pointer;
+}
+
+.bulk-delete-button {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--aged-dark-border-strong);
+  border-radius: 3px;
+  color: #f4b6a1;
+  background: rgba(112, 52, 38, 0.24);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.bulk-delete-button:hover,
+.bulk-delete-button.active {
+  border-color: #f0a890;
+  background: rgba(132, 58, 42, 0.56);
+  color: #fff2ec;
+}
+
+.select-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--aged-dark-border);
+  background: rgba(68, 34, 24, 0.22);
+  color: var(--ws-text-secondary);
+  font-size: 12.5px;
+}
+
+.select-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: #fff;
+  font-weight: 500;
+}
+
+.select-bar button {
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ws-accent-bright);
+  cursor: pointer;
+  font-family: var(--font-serif);
+  font-size: 14px;
+}
+
+.select-bar button:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
+/* Shared themed modal styles used across Catalogue, Copies, Members, Loans & Reservations */
+.form-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(14, 24, 21, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+.book-form {
+  width: min(520px, 100%);
+  max-height: calc(100svh - 32px);
+  overflow-y: auto;
+  padding: 24px 28px;
+  border: 1px solid var(--aged-dark-border-strong);
+  border-radius: 5px;
+  background: var(--aged-dark-modal);
+  color: var(--ws-text);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+}
+
+.confirm-dialog {
+  width: min(440px, 100%);
+}
+
+.form-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--aged-dark-border);
+}
+
+.form-heading p {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ws-accent-bright);
+  font-family: var(--font-sans);
+}
+
+.form-heading h2 {
+  margin: 0;
+  color: var(--ws-text);
+  font-family: var(--font-display);
+  font-size: 29px;
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.close-button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--aged-dark-border-strong);
+  border-radius: 3px;
+  color: var(--ws-text-secondary);
+  background: transparent;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.close-button:hover {
+  border-color: #fff;
+  color: #fff;
+}
+
+.book-form label {
+  display: block;
+  margin: 12px 0 4px;
+  color: var(--ws-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.book-form label.inline-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  cursor: pointer;
+  color: #fff;
+}
+
+.book-form input:not([type='checkbox']),
+.book-form select {
+  display: block;
+  width: 100%;
+  height: 38px;
+  margin-top: 5px;
+  padding: 0 11px;
+  border: 1px solid var(--aged-dark-border-strong);
+  border-radius: 3px;
+  color: var(--ws-text);
+  background: var(--aged-dark-input);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 400;
+  color-scheme: dark;
+}
+
+.book-form select option {
+  background: #22322d;
+  color: #fff;
+}
+
+.book-form .form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.form-error {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid #f0a890;
+  background: rgba(92, 42, 30, 0.36);
+  color: #ffd0bf;
+  font-size: 12.5px;
+}
+
+.dialog-copy {
+  margin: 4px 0 0;
+  color: var(--ws-text-secondary);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.dialog-copy em {
+  color: #fff;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--aged-dark-border);
+}
+
+.cancel-button,
+.save-button,
+.danger-button {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cancel-button {
+  border: 1px solid var(--aged-dark-border-strong);
+  color: var(--ws-text-secondary);
+  background: transparent;
+}
+
+.cancel-button:hover {
+  border-color: #fff;
+  color: #fff;
+}
+
+.save-button {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+  background: var(--ws-accent);
+}
+
+.save-button:hover:not(:disabled) {
+  background: var(--ws-accent-hover);
+  border-color: rgba(255, 255, 255, 0.48);
+}
+
+.save-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.danger-button {
+  border: 1px solid rgba(240, 168, 144, 0.45);
+  color: #fff2ec;
+  background: #6b3326;
+}
+
+.danger-button:hover {
+  background: #803c2c;
+  border-color: #f0a890;
+}
+
+.record-card:hover {
+  background: var(--aged-dark-row-hover);
+}
+
+.record-primary {
+  min-width: 0;
+}
+
+.record-primary h2 {
+  margin: 0;
+  color: var(--ws-text);
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.record-primary p {
+  margin: 2px 0 0;
+  color: var(--ws-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.record-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr));
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.record-fields dt {
+  margin: 0 0 1px;
+  color: var(--ws-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.record-fields dd {
+  margin: 0;
+  color: var(--ws-text-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* Archival tree-ring dot status eyebrow seated cleanly above the record title */
+.status-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ws-text);
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.status-ring {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1.3px solid var(--status-active);
+}
+
+.status-ring::after {
+  content: '';
+  position: absolute;
+  inset: 1.7px;
+  border-radius: 50%;
+  background: var(--status-active);
+}
+
+.status-indicator[data-status='ISSUED'] {
+  color: var(--status-issued);
+}
+
+.status-indicator[data-status='ISSUED'] .status-ring {
+  border-color: var(--status-issued);
+}
+
+.status-indicator[data-status='ISSUED'] .status-ring::after {
+  background: transparent;
+}
+
+.status-indicator[data-status='OVERDUE'],
+.status-indicator[data-status='SUSPENDED'],
+.status-indicator[data-status='MAINTENANCE'],
+.status-indicator[data-status='CANCELLED'],
+.status-indicator[data-status='EXPIRED'] {
+  color: var(--status-alert);
+}
+
+.status-indicator[data-status='OVERDUE'] .status-ring,
+.status-indicator[data-status='SUSPENDED'] .status-ring,
+.status-indicator[data-status='MAINTENANCE'] .status-ring,
+.status-indicator[data-status='CANCELLED'] .status-ring,
+.status-indicator[data-status='EXPIRED'] .status-ring {
+  border-color: var(--status-alert);
+}
+
+.status-indicator[data-status='OVERDUE'] .status-ring::after,
+.status-indicator[data-status='SUSPENDED'] .status-ring::after,
+.status-indicator[data-status='MAINTENANCE'] .status-ring::after,
+.status-indicator[data-status='CANCELLED'] .status-ring::after,
+.status-indicator[data-status='EXPIRED'] .status-ring::after {
+  inset: 1.5px;
+  background: var(--status-alert);
+}
+
+.status-indicator[data-status='INACTIVE'],
+.status-indicator[data-status='RETURNED'] {
+  color: var(--status-muted);
+}
+
+.status-indicator[data-status='INACTIVE'] .status-ring,
+.status-indicator[data-status='RETURNED'] .status-ring {
+  border-color: var(--status-muted);
+}
+
+.status-indicator[data-status='INACTIVE'] .status-ring::after,
+.status-indicator[data-status='RETURNED'] .status-ring::after {
+  background: transparent;
+}
+
+.record-actions {
+  display: flex;
+  justify-content: end;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.record-actions button {
+  padding: 3px 4px;
+  border: 0;
+  color: #ffffff;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 500;
+  opacity: 0.88;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+.record-actions button:hover {
+  opacity: 1;
+  color: var(--ws-accent-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.record-actions .delete-button {
+  color: #f4b6a1;
+}
+
+.record-actions .delete-button:hover {
+  color: #ffd0bf;
+}
+
+.empty-state {
+  padding: 28px 12px;
+  color: var(--ws-text-secondary);
+  font-family: var(--font-serif);
+  font-size: 17px;
+}
+
+@media (max-width: 900px) {
+  .workspace-topbar {
+    align-items: flex-start;
+  }
+
+  .workspace-controls {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .workspace-controls input[type='search'] {
+    flex: 1 1 160px;
+    width: auto;
+  }
+
+  .record-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 14px;
+  }
+
+  .record-primary {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .record-fields {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .record-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 520px) {
+  .workspace-page {
+    padding: 12px 12px 0;
+  }
+
+  .record-card {
+    padding: 9px 6px;
+  }
+}
+
+@keyframes zoomIntoRing {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(8.2);
+    opacity: 0;
+  }
+}
+
+@keyframes irisOpen {
+  0% {
+    clip-path: circle(0% at 50% 50%);
+    opacity: 0.2;
+  }
+  70% {
+    opacity: 0.85;
+  }
+  100% {
+    clip-path: circle(145% at 50% 50%);
+    opacity: 0.25;
+  }
+}
+
+@keyframes emergeFromCenter {
+  0% {
+    transform: scale(0.32);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes convergeToCenter {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.04);
+    opacity: 0;
+  }
+}
+
+@keyframes returnFromRing {
+  0% {
+    transform: scale(1.75);
+    opacity: 0.12;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

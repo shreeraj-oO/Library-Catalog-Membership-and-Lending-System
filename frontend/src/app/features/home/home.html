@@ -1,0 +1,148 @@
+  <section #stageSection class="ring-stage-fixed" aria-labelledby="library-wordmark">
+  <h1 id="library-wordmark" class="sr-only">Library — The Catalogue</h1>
+
+  <div #ringStage class="ring-stage">
+    <app-tree-ring-canvas [scrollProgress]="scrollProgress()" />
+
+    <svg
+      class="ring-overlay"
+      viewBox="0 0 1000 1000"
+      overflow="visible"
+      role="presentation"
+      aria-label="Library ring navigation and organic branching book titles"
+    >
+      <defs>
+        <path
+          id="collection-arc"
+          d="M -160.0 116.8 A 1320 1320 0 0 1 1160.0 116.8"
+          fill="none"
+        />
+        <path
+          id="library-arc"
+          d="M 137.3 712.8 A 542 542 0 0 0 862.7 712.8"
+          fill="none"
+        />
+      </defs>
+
+      <!-- Realistic archival botanical woodcut leaf attached into the real top bark edge (deg=260°, 419, 46),
+           driven smoothly by damped spring physics reacting to trunk breathing, hover & click -->
+      <g #crownLeafGroup class="crown-leaf" aria-hidden="true">
+        <image
+          href="/assets/crown-leaf.webp"
+          x="415"
+          y="-92"
+          width="480"
+          height="152.7"
+          preserveAspectRatio="xMidYMid meet"
+        />
+      </g>
+
+      <!-- Pure typographic organic branches glued to real bark contour with coupled spring physics -->
+      <g class="branch-canopy" aria-label="Books branching from the catalogue">
+        @for (item of branches.items; track item.bookId) {
+          <g #branchGroup class="branch-physics-group" [attr.data-book-id]="item.bookId">
+            <a
+              class="branch-book"
+              [class.is-highlighted]="hoveredBook()?.bookId === item.bookId"
+              [class.is-dimmed]="hoveredBook() !== null && hoveredBook()?.bookId !== item.bookId"
+              [routerLink]="['/books']"
+              [queryParams]="{ search: item.book.title }"
+              [attr.aria-label]="item.book.title + ' by ' + item.book.authorName"
+              (click)="openBook(item.book, $event)"
+              (mouseenter)="hoveredBook.set(item.book)"
+              (mouseleave)="hoveredBook.set(null)"
+              (focus)="hoveredBook.set(item.book)"
+              (blur)="hoveredBook.set(null)"
+            >
+              @for (glyph of item.glyphs; track glyph.key) {
+                <text
+                  class="branch-letter"
+                  [attr.x]="glyph.x"
+                  [attr.y]="glyph.y"
+                  [attr.fill]="item.color"
+                  [attr.font-size]="glyph.fontSize"
+                  [attr.font-weight]="glyph.fontWeight"
+                  [attr.font-style]="item.fontStyle"
+                  [attr.opacity]="glyph.opacity"
+                  [attr.transform]="
+                    'rotate(' + glyph.rotation + ' ' + glyph.x + ' ' + glyph.y + ')'
+                  "
+                  text-anchor="middle"
+                  dominant-baseline="central"
+                >
+                  {{ glyph.char }}
+                </text>
+              }
+            </a>
+          </g>
+        }
+      </g>
+
+      <!-- Rendered ON TOP of the translucent etched leaf; static curved hit-band eliminates hover cursor flicker -->
+      <a
+        class="collection-arc-link"
+        routerLink="/books"
+        aria-label="The Catalogue — open book catalogue"
+        (click)="openCatalogue($event)"
+        (mouseenter)="onCollectionHover(true)"
+        (mouseleave)="onCollectionHover(false)"
+        (focus)="onCollectionHover(true)"
+        (blur)="onCollectionHover(false)"
+      >
+        <path
+          class="collection-hit-band"
+          d="M 34.2 -20.0 A 1362 1362 0 0 1 965.8 -20.0"
+        />
+        <text class="collection-arc-text">
+          <textPath href="#collection-arc" startOffset="50%" text-anchor="middle">
+            THE CATALOGUE
+          </textPath>
+        </text>
+      </a>
+
+      <text class="library-arc-text" aria-hidden="true">
+        <textPath href="#library-arc" startOffset="50%" text-anchor="middle">
+          LIBRARY
+        </textPath>
+      </text>
+    </svg>
+  </div>
+
+  <p class="branch-caption" [class.visible]="hoveredBook() !== null" aria-live="polite">
+    @if (hoveredBook(); as book) {
+      <span class="caption-title">{{ book.title }}</span>
+      <span class="caption-meta">
+        — {{ book.authorName }} · {{ book.category }} · {{ book.publicationYear }}
+      </span>
+    }
+  </p>
+
+  <ul class="compact-catalogue-list" aria-label="Books in the catalogue">
+    @for (item of branches.items; track item.bookId) {
+      <li>
+        <a
+          [routerLink]="['/books']"
+          [queryParams]="{ search: item.book.title }"
+          (click)="openBook(item.book, $event)"
+        >
+          {{ item.book.title }}
+        </a>
+      </li>
+    }
+  </ul>
+
+  <aside class="folio-stats" aria-label="Library summary">
+    @for (stat of stats; track stat.label) {
+      <a
+        class="folio-stat"
+        [class.is-alert]="stat.isAlert"
+        [routerLink]="stat.path"
+        [queryParams]="{ status: stat.status }"
+        (click)="openStat(stat.path, stat.status, $event)"
+      >
+        <span class="folio-stat-value">{{ stat.count }}</span>
+        <span class="folio-stat-label">{{ stat.label }}</span>
+      </a>
+    }
+  </aside>
+</section>

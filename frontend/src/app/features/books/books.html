@@ -1,0 +1,310 @@
+<div class="books-page">
+  <section class="workspace-page" aria-labelledby="archive-title">
+    <header class="workspace-topbar">
+      <div class="workspace-title-group">
+        <span class="workspace-kicker">
+          <a routerLink="/overview" (click)="goHome($event)">Library</a>
+          <svg
+            class="slanted-book-divider"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 4.5C5 3.67 5.67 3 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" />
+            <path d="M5 19.5C5 20.33 5.67 21 6.5 21H19v-3" />
+            <line x1="9" y1="8" x2="15" y2="8" />
+          </svg>
+        </span>
+        <h1 id="archive-title">Catalogue</h1>
+        <span class="record-count">
+          {{ filteredBooks.length === books.length ? books.length : filteredBooks.length + ' / ' + books.length }}
+        </span>
+      </div>
+
+      <div class="workspace-controls">
+        <input
+          type="search"
+          aria-label="Search books"
+          placeholder="Search title, author, ISBN or publisher"
+          [(ngModel)]="searchTerm"
+        />
+        <select aria-label="Filter by category" [(ngModel)]="selectedCategory">
+          @for (category of categories; track category) {
+            <option [value]="category">{{ category === 'All' ? 'All categories' : category }}</option>
+          }
+        </select>
+        <button
+          type="button"
+          class="filter-toggle-button"
+          [class.open]="showFilters"
+          [class.active]="activeFilterCount > 0"
+          [attr.aria-expanded]="showFilters"
+          (click)="showFilters = !showFilters"
+        >
+          Filters
+          @if (activeFilterCount > 0) {
+            <span class="filter-badge">{{ activeFilterCount }}</span>
+          }
+        </button>
+        <button
+          type="button"
+          class="bulk-delete-button"
+          [class.active]="deleteMode"
+          (click)="onDeleteButtonClick()"
+        >
+          {{ !deleteMode ? 'Delete' : selectedIds.size > 0 ? 'Delete (' + selectedIds.size + ')' : 'Cancel' }}
+        </button>
+        <button class="primary-button" (click)="addBook()">+ Add book</button>
+      </div>
+    </header>
+
+    @if (showFilters) {
+      <div class="granular-filter-bar" role="region" aria-label="Granular catalogue filters">
+        <label>
+          Publisher
+          <select [(ngModel)]="selectedPublisher">
+            @for (publisher of publishers; track publisher) {
+              <option [value]="publisher">{{ publisher === 'All' ? 'All publishers' : publisher }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Year from
+          <input type="number" [(ngModel)]="yearFrom" placeholder="e.g. 1990" min="1000" [max]="currentYear" />
+        </label>
+        <label>
+          Year to
+          <input type="number" [(ngModel)]="yearTo" placeholder="e.g. 2020" min="1000" [max]="currentYear" />
+        </label>
+        @if (activeFilterCount > 0 || searchTerm) {
+          <button type="button" class="clear-filters-button" (click)="resetFilters()">
+            Clear filters
+          </button>
+        }
+      </div>
+    }
+
+    @if (deleteMode) {
+      <div class="select-bar">
+        <label>
+          <input
+            type="checkbox"
+            class="record-checkbox"
+            [checked]="allVisibleSelected"
+            (change)="toggleSelectAll()"
+          />
+          Select all visible ({{ filteredBooks.length }})
+        </label>
+        <span>{{ selectedIds.size }} selected</span>
+        <button type="button" (click)="exitDeleteMode()">Done</button>
+      </div>
+    }
+
+    @if (yearRangeError) {
+      <p class="filter-range-warning" role="alert">Year from is greater than year to.</p>
+    }
+
+    <div class="record-scroll">
+      <div class="record-list">
+        @for (book of filteredBooks; track book.bookId) {
+          <article
+            class="record-card"
+            [class.has-select]="deleteMode"
+            [class.is-selected]="book.bookId !== undefined && selectedIds.has(book.bookId)"
+          >
+            @if (deleteMode) {
+              <input
+                type="checkbox"
+                class="record-checkbox"
+                [attr.aria-label]="'Select ' + book.title"
+                [checked]="book.bookId !== undefined && selectedIds.has(book.bookId)"
+                (change)="toggleSelect(book.bookId)"
+              />
+            }
+            <div class="record-primary">
+              <h2>{{ book.title }}</h2>
+              <p>{{ book.authorName }}</p>
+            </div>
+            <dl class="record-fields">
+              <div>
+                <dt>ISBN</dt>
+                <dd>{{ book.isbn }}</dd>
+              </div>
+              <div>
+                <dt>Publisher</dt>
+                <dd>{{ book.publisher }}</dd>
+              </div>
+              <div>
+                <dt>Category</dt>
+                <dd>{{ book.category }}</dd>
+              </div>
+              <div>
+                <dt>Year</dt>
+                <dd>{{ book.publicationYear }}</dd>
+              </div>
+              <div>
+                <dt>Copies</dt>
+                <dd>
+                  @if (copyCounts(book.bookId); as cc) {
+                    {{ cc.available }} / {{ cc.total }} avail
+                  }
+                </dd>
+              </div>
+            </dl>
+            <div class="record-actions">
+              <button (click)="editBook(book)">Edit</button>
+            </div>
+          </article>
+        } @empty {
+          <p class="empty-state">No matching records.</p>
+        }
+      </div>
+    </div>
+  </section>
+
+  @if (showForm) {
+    <div class="form-overlay" (click)="onOverlayClick($event)">
+      <section
+        #dialogPanel
+        class="book-form"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="book-form-title"
+      >
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">Catalogue record</p>
+            <h2 id="book-form-title">
+              {{ editingBookId !== null ? 'Edit book' : 'Add a book' }}
+            </h2>
+          </div>
+          <button class="close-button" aria-label="Close form" (click)="closeForm()">×</button>
+        </div>
+        <form #bookForm="ngForm" (ngSubmit)="saveBook()">
+          <label
+            >Book title<input
+              #titleInput
+              type="text"
+              name="title"
+              maxlength="255"
+              [(ngModel)]="formBook.title"
+              required
+          /></label>
+          <label
+            >Author<input
+              type="text"
+              name="authorName"
+              maxlength="200"
+              [(ngModel)]="formBook.authorName"
+              required
+          /></label>
+          <div class="form-row">
+            <label
+              >ISBN<input
+                type="text"
+                name="isbn"
+                maxlength="20"
+                [(ngModel)]="formBook.isbn"
+                required
+            /></label>
+            <label
+              >Publisher<input
+                type="text"
+                name="publisher"
+                maxlength="150"
+                [(ngModel)]="formBook.publisher"
+                required
+            /></label>
+          </div>
+          <div class="form-row">
+            <label
+              >Category
+              <select name="category" [(ngModel)]="formBook.category" required>
+                @for (category of categories; track category) {
+                  @if (category !== 'All') {
+                    <option [value]="category">{{ category }}</option>
+                  }
+                }
+              </select>
+            </label>
+            <label
+              >Publication year<input
+                type="number"
+                name="publicationYear"
+                [(ngModel)]="formBook.publicationYear"
+                min="1000"
+                max="2100"
+                required
+            /></label>
+          </div>
+          @if (formError) {
+            <p class="form-error" role="alert">{{ formError }}</p>
+          }
+          <div class="form-actions">
+            <button type="button" class="cancel-button" (click)="closeForm()">Cancel</button>
+            <button type="submit" class="save-button" [disabled]="bookForm.invalid">
+              {{ editingBookId !== null ? 'Save record' : 'Add to catalogue' }}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  }
+
+  @if (confirmBulkDelete) {
+    <div class="form-overlay" (click)="onConfirmOverlayClick($event)">
+      <section
+        class="book-form confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-confirm-title"
+      >
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">Catalogue</p>
+            <h2 id="delete-confirm-title">Remove {{ selectedIds.size }} book{{ selectedIds.size === 1 ? '' : 's' }}?</h2>
+          </div>
+          <button class="close-button" aria-label="Cancel removal" (click)="cancelBulkDelete()">×</button>
+        </div>
+        <p class="dialog-copy">
+          Selected books without active copies or reservations will be removed from the catalogue.
+        </p>
+        <div class="form-actions">
+          <button #confirmCancelBtn type="button" class="cancel-button" (click)="cancelBulkDelete()">
+            Cancel
+          </button>
+          <button type="button" class="danger-button" (click)="confirmDeleteSelected()">
+            Remove selected
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+
+  @if (noticeMessage; as msg) {
+    <div class="form-overlay" (click)="onNoticeOverlayClick($event)">
+      <section
+        class="book-form confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="notice-dialog-title"
+      >
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">Notice</p>
+            <h2 id="notice-dialog-title">Some books could not be removed</h2>
+          </div>
+          <button class="close-button" aria-label="Dismiss notice" (click)="dismissNotice()">×</button>
+        </div>
+        <p class="dialog-copy">{{ msg }}</p>
+        <div class="form-actions">
+          <button type="button" class="save-button" (click)="dismissNotice()">Understood</button>
+        </div>
+      </section>
+    </div>
+  }
+</div>
