@@ -40,6 +40,9 @@ public class LoanService {
         List<Loan> loans;
         if (status != null) {
             loans = loanRepository.findByLoanStatus(status);
+            if (memberId != null) {
+                loans = loans.stream().filter(l -> l.getMember().getMemberId().equals(memberId)).toList();
+            }
         } else if (memberId != null) {
             loans = loanRepository.findByMemberMemberId(memberId);
         } else {
@@ -97,6 +100,12 @@ public class LoanService {
         }
 
         Loan existing = findLoanOrThrow(id);
+        if (existing.getLoanStatus() == LoanStatus.RETURNED
+                && dto.getLoanStatus() != null
+                && dto.getLoanStatus() != LoanStatus.RETURNED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Returned loans cannot be reopened; create a new loan instead.");
+        }
         existing.setIssueDate(dto.getIssueDate());
         existing.setDueDate(dto.getDueDate());
 

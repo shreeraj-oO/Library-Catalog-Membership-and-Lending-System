@@ -21,8 +21,9 @@ public class BookController {
     }
 
     @GetMapping
-    public List<Book> getAll(@RequestParam(required = false) String q) {
-        return bookService.getAll(q);
+    public List<Book> getAll(@RequestParam(required = false) String q,
+                             @RequestParam(required = false) String category) {
+        return bookService.getAll(q, category);
     }
 
     @GetMapping("/{id}")

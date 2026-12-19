@@ -43,7 +43,11 @@ public class ReservationService {
         } else {
             reservations = reservationRepository.findAll();
         }
-        return reservations.stream().map(this::toDto).toList();
+        return reservations.stream()
+                .filter(r -> bookId == null || r.getBook().getBookId().equals(bookId))
+                .filter(r -> memberId == null || r.getMember().getMemberId().equals(memberId))
+                .map(this::toDto)
+                .toList();
     }
 
     @Transactional(readOnly = true)
