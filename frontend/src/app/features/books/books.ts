@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   OnInit,
@@ -12,6 +13,10 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CopyCounts, LibraryStore } from '../../core/library-store';
 import { Book } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
+import { BooksService } from '../../core/services/books.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectorRef } from '@angular/core';
+import { catchError, forkJoin, map, of } from 'rxjs';
 
 @Component({
   selector: 'app-books',
@@ -25,6 +30,10 @@ export class Books implements OnInit {
   private readonly store = inject(LibraryStore);
   private readonly route = inject(ActivatedRoute);
   private readonly transition = inject(RingTransitionService);
+  private readonly booksService = inject(BooksService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly cdr = inject(ChangeDetectorRef);
+
 
   @ViewChild('dialogPanel') dialogPanel?: ElementRef<HTMLElement>;
   @ViewChild('titleInput') titleInput?: ElementRef<HTMLInputElement>;
@@ -48,7 +57,12 @@ export class Books implements OnInit {
   currentYear = new Date().getFullYear();
   formBook = this.emptyBook();
 
+  loadingBooks = false;
+  loadError: string | null = null;
+  private apiBooks: Book[] | null = null;
   noticeMessage: string | null = null;
+  savingBook = false;
+  deletingBooks = false;
 
   private lastFocusTarget: HTMLElement | null = null;
   private lastMetaKey = '';
@@ -56,10 +70,11 @@ export class Books implements OnInit {
   private cachedPublishers: string[] = [];
 
   ngOnInit(): void {
-    const initialSearch = this.route.snapshot.queryParamMap.get('search');
-    if (initialSearch) {
-      this.searchTerm = initialSearch;
-    }
+   const initialSearch = this.route.snapshot.queryParamMap.get('search');
+  if (initialSearch) {
+    this.searchTerm = initialSearch;
+  }
+  this.fetchBooks();
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -98,8 +113,30 @@ export class Books implements OnInit {
   }
 
   get books(): Book[] {
-    return this.store.books;
-  }
+  return this.apiBooks ?? this.store.books;
+}
+
+  fetchBooks(): void {
+  this.loadingBooks = true;
+  this.loadError = null;
+
+  this.booksService
+    .getAll({ q: this.searchTerm, category: this.selectedCategory })
+    .pipe(takeUntilDestroyed(this.destroyRef))
+    .subscribe({
+      next: (books) => {
+        this.apiBooks = books;
+        this.lastMetaKey = ''; // force categories/publishers recompute
+        this.loadingBooks = false;
+        this.cdr.markForCheck();
+      },
+      error: (err: Error) => {
+        this.loadError = err.message;
+        this.loadingBooks = false;
+        this.cdr.markForCheck();
+      },
+    });
+}
 
   copyCounts(bookId?: number): CopyCounts {
     return bookId === undefined
@@ -227,25 +264,65 @@ export class Books implements OnInit {
   }
 
   confirmDeleteSelected(): void {
+  if (this.deletingBooks) return;
+
+  const ids = [...this.selectedIds];
+  if (ids.length === 0) {
     this.confirmBulkDelete = false;
-    const blocked: string[] = [];
-    for (const id of [...this.selectedIds]) {
-      const title = this.store.bookTitle(id);
-      if (this.store.removeBook(id)) {
-        this.selectedIds.delete(id);
-      } else {
-        blocked.push(title);
-      }
-    }
-    if (this.selectedIds.size === 0) {
-      this.deleteMode = false;
-    }
-    if (blocked.length > 0) {
-      this.noticeMessage = `Could not remove (active copies or reservations): ${blocked.join(', ')}.`;
-      return;
-    }
-    this.restoreFocus();
+    this.exitDeleteMode();
+    return;
   }
+
+  this.deletingBooks = true;
+  const titleById = new Map(this.books.map((b) => [b.bookId, b.title]));
+
+  const requests = ids.map((id) =>
+    this.booksService.delete(id).pipe(
+      map(() => ({ id, ok: true as const })),
+      catchError(() => of({ id, ok: false as const })),
+    ),
+  );
+
+  forkJoin(requests)
+    .pipe(takeUntilDestroyed(this.destroyRef))
+    .subscribe({
+      next: (results) => {
+        const deletedIds = new Set<number>();
+        const blocked: string[] = [];
+
+        for (const r of results) {
+          if (r.ok) {
+            deletedIds.add(r.id);
+            this.selectedIds.delete(r.id);
+          } else {
+            blocked.push(titleById.get(r.id) ?? `#${r.id}`);
+          }
+        }
+
+        if (deletedIds.size > 0) {
+          const current = this.apiBooks ?? this.books;
+          this.apiBooks = current.filter((b) => b.bookId === undefined || !deletedIds.has(b.bookId));
+          this.lastMetaKey = '';
+        }
+
+        this.confirmBulkDelete = false;
+        this.deletingBooks = false;
+
+        if (this.selectedIds.size === 0) {
+          this.deleteMode = false;
+        }
+
+        if (blocked.length > 0) {
+          this.noticeMessage = `Could not remove (active copies or reservations): ${blocked.join(', ')}.`;
+          this.cdr.markForCheck();
+          return;
+        }
+
+        this.restoreFocus();
+        this.cdr.markForCheck();
+      },
+    });
+}
 
   resetFilters(): void {
     this.searchTerm = '';
@@ -302,13 +379,53 @@ export class Books implements OnInit {
   }
 
   saveBook(): void {
-    const result = this.store.saveBook(this.formBook);
-    if (!result.ok) {
-      this.formError = result.error ?? 'Could not save book.';
-      return;
-    }
-    this.closeForm();
+  if (this.savingBook) return;
+
+  this.formError = null;
+  this.savingBook = true;
+
+  if (this.editingBookId === null) {
+    this.booksService
+      .create(this.formBook)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (created) => {
+          this.apiBooks = [created, ...(this.apiBooks ?? this.books)];
+          this.lastMetaKey = '';
+          this.savingBook = false;
+          this.closeForm();
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.formError = err.message;
+          this.savingBook = false;
+          this.cdr.markForCheck();
+        },
+      });
+    return;
   }
+
+  // Keep existing edit flow (or swap for an update() call once you have @PutMapping)
+  const targetId = this.editingBookId;
+  this.booksService
+    .update(targetId, this.formBook)
+    .pipe(takeUntilDestroyed(this.destroyRef))
+    .subscribe({
+      next: (updated) => {
+        const current = this.apiBooks ?? this.books;
+        this.apiBooks = current.map((b) => (b.bookId === targetId ? updated : b));
+        this.lastMetaKey = '';
+        this.savingBook = false;
+        this.closeForm();
+        this.cdr.markForCheck();
+      },
+      error: (err: Error) => {
+        this.formError = err.message;
+        this.savingBook = false;
+        this.cdr.markForCheck();
+      },
+    });
+}
 
   dismissNotice(): void {
     this.noticeMessage = null;
