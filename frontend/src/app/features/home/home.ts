@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   OnDestroy,
@@ -13,8 +14,9 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LibraryStore } from '../../core/library-store';
-import { Book,BookCopy, Loan } from '../../core/models/library.models';
+import { Book, BookCopy, Loan } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
 import {
   BranchLayoutResult,
@@ -23,6 +25,7 @@ import {
   buildBookBranchLayout,
 } from './book-branch-layout';
 import { TreeRingCanvas } from './tree-ring-canvas';
+import { BooksService } from '../../core/services/books.service';
 import { BookCopiesService } from '../../core/services/book-copies.service';
 import { LoansService } from '../../core/services/loans.service';
 
@@ -49,6 +52,8 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   readonly store = inject(LibraryStore);
   private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly transition = inject(RingTransitionService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly booksService = inject(BooksService);
   private readonly bookCopiesService = inject(BookCopiesService);
   private readonly loansService = inject(LoansService);
 
@@ -82,8 +87,9 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
 
   // Scroll-cycle rotates batches every ~3.2 scroll units (only visible when > 15 books)
   private readonly scrollBatchIndex = signal(0);
+  private readonly apiBooks = signal<Book[]>([]);
   private readonly apiCopies = signal<BookCopy[]>([]);
-private readonly apiLoans = signal<Loan[]>([]);
+  private readonly apiLoans = signal<Loan[]>([]);
 
   // Demand-driven spring physics state (matches TreeRingCanvas barkBreath equation 1:1)
   private rafId = 0;
@@ -134,25 +140,29 @@ private readonly apiLoans = signal<Loan[]>([]);
   ngOnInit(): void {
     const el = this.hostRef.nativeElement;
 
-    // Fetch actual book copies
-  this.bookCopiesService.getAll().subscribe({
-    next: (copies) => {
-      this.apiCopies.set(copies);
-    },
-    error: (err) => {
-      console.error('Error fetching copies:', err);
-    },
-  });
+    this.booksService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (books) => this.apiBooks.set(books),
+        error: (err) => console.error('Error fetching books:', err),
+      });
 
-  // Fetch actual loans
-  this.loansService.getAll().subscribe({
-    next: (loans) => {
-      this.apiLoans.set(loans);
-    },
-    error: (err) => {
-      console.error('Error fetching loans:', err);
-    },
-  });
+    this.bookCopiesService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (copies) => this.apiCopies.set(copies),
+        error: (err) => console.error('Error fetching copies:', err),
+      });
+
+    this.loansService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (loans) => this.apiLoans.set(loans),
+        error: (err) => console.error('Error fetching loans:', err),
+      });
 
     window.addEventListener('wheel', this.onWheelBound, { passive: false });
     el.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
@@ -237,11 +247,12 @@ private readonly apiLoans = signal<Loan[]>([]);
   get branches(): BranchLayoutResult {
     const w = this.wallBounds();
     const activeBatch = this.visitBatchBase + this.scrollBatchIndex();
-    const booksKey = this.store.books.map((book) => `${book.bookId ?? ''}:${book.title}`).join('|');
+    const books = this.apiBooks();
+    const booksKey = books.map((book) => `${book.bookId ?? ''}:${book.title}`).join('|');
     const key = `${booksKey}#${w.minX},${w.maxX},${w.minY},${w.maxY}#${activeBatch}`;
     if (key !== this.lastKey) {
       this.lastKey = key;
-      this.cachedLayout = buildBookBranchLayout(this.store.books, w, activeBatch);
+      this.cachedLayout = buildBookBranchLayout(books, w, activeBatch);
     }
     return this.cachedLayout;
   }

@@ -1,24 +1,22 @@
-
-import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { Reservation, ReservationStatus } from '../models/library.models';
+import { handleHttpError } from './http-error.util';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class ReservationsService {
-
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:8080/api/reservations';
+  private readonly baseUrl = `${environment.apiBaseUrl}/reservations`;
 
-  // Get all reservations, optionally filtered
   getAll(
     status?: ReservationStatus,
     bookId?: number,
-    memberId?: number
+    memberId?: number,
   ): Observable<Reservation[]> {
-
     let params = new HttpParams();
 
     if (status) {
@@ -33,26 +31,42 @@ export class ReservationsService {
       params = params.set('memberId', memberId);
     }
 
-    return this.http.get<Reservation[]>(this.apiUrl, { params });
+    return this.http
+      .get<Reservation[]>(this.baseUrl, { params })
+      .pipe(catchError((err) => handleHttpError(err, 'Failed to load reservations.')));
   }
 
-  // Get reservation by ID
   getById(id: number): Observable<Reservation> {
-    return this.http.get<Reservation>(`${this.apiUrl}/${id}`);
+    return this.http
+      .get<Reservation>(`${this.baseUrl}/${id}`)
+      .pipe(catchError((err) => handleHttpError(err, `Failed to load reservation #${id}.`)));
   }
 
-  // Create reservation
   create(reservation: Reservation): Observable<Reservation> {
-    return this.http.post<Reservation>(this.apiUrl, reservation);
+    return this.http
+      .post<Reservation>(this.baseUrl, this.toPayload(reservation))
+      .pipe(catchError((err) => handleHttpError(err, 'Failed to create reservation.')));
   }
 
-  // Update reservation
   update(id: number, reservation: Reservation): Observable<Reservation> {
-    return this.http.put<Reservation>(`${this.apiUrl}/${id}`, reservation);
+    return this.http
+      .put<Reservation>(`${this.baseUrl}/${id}`, this.toPayload(reservation))
+      .pipe(catchError((err) => handleHttpError(err, `Failed to update reservation #${id}.`)));
   }
 
-  // Delete reservation
   delete(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/${id}`);
+    return this.http
+      .delete<void>(`${this.baseUrl}/${id}`)
+      .pipe(catchError((err) => handleHttpError(err, `Failed to delete reservation #${id}.`)));
+  }
+
+  private toPayload(reservation: Reservation): Omit<Reservation, 'reservationId'> {
+    return {
+      bookId: Number(reservation.bookId),
+      memberId: Number(reservation.memberId),
+      reservationDate: reservation.reservationDate,
+      expiryDate: reservation.expiryDate,
+      reservationStatus: reservation.reservationStatus,
+    };
   }
 }

@@ -1,31 +1,17 @@
-
-import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-
-export type LoanStatus = 'ACTIVE' | 'RETURNED' | 'OVERDUE';
-
-export interface Loan {
-  loanId?: number;
-  loanNumber: string;
-  copyId: number;
-  memberId: number;
-  issueDate: string;
-  dueDate: string;
-  returnDate?: string | null;
-  loanStatus: LoanStatus;
-  damaged?: boolean;
-}
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { Loan, LoanStatus } from '../models/library.models';
+import { handleHttpError } from './http-error.util';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class LoansService {
-
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:8080/api/loans';
+  private readonly baseUrl = `${environment.apiBaseUrl}/loans`;
 
-  // Get all loans
   getAll(status?: LoanStatus, memberId?: number): Observable<Loan[]> {
     let params = new HttpParams();
 
@@ -37,26 +23,45 @@ export class LoansService {
       params = params.set('memberId', memberId);
     }
 
-    return this.http.get<Loan[]>(this.apiUrl, { params });
+    return this.http
+      .get<Loan[]>(this.baseUrl, { params })
+      .pipe(catchError((err) => handleHttpError(err, 'Failed to load loans.')));
   }
 
-  // Get loan by ID
   getById(id: number): Observable<Loan> {
-    return this.http.get<Loan>(`${this.apiUrl}/${id}`);
+    return this.http
+      .get<Loan>(`${this.baseUrl}/${id}`)
+      .pipe(catchError((err) => handleHttpError(err, `Failed to load loan #${id}.`)));
   }
 
-  // Create loan
   create(loan: Loan): Observable<Loan> {
-    return this.http.post<Loan>(this.apiUrl, loan);
+    return this.http
+      .post<Loan>(this.baseUrl, this.toPayload(loan))
+      .pipe(catchError((err) => handleHttpError(err, 'Failed to create loan.')));
   }
 
-  // Update loan
   update(id: number, loan: Loan): Observable<Loan> {
-    return this.http.put<Loan>(`${this.apiUrl}/${id}`, loan);
+    return this.http
+      .put<Loan>(`${this.baseUrl}/${id}`, this.toPayload(loan))
+      .pipe(catchError((err) => handleHttpError(err, `Failed to update loan #${id}.`)));
   }
 
-  // Delete loan
   delete(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/${id}`);
+    return this.http
+      .delete<void>(`${this.baseUrl}/${id}`)
+      .pipe(catchError((err) => handleHttpError(err, `Failed to delete loan #${id}.`)));
+  }
+
+  private toPayload(loan: Loan): Omit<Loan, 'loanId'> {
+    return {
+      loanNumber: loan.loanNumber.trim(),
+      copyId: Number(loan.copyId),
+      memberId: Number(loan.memberId),
+      issueDate: loan.issueDate,
+      dueDate: loan.dueDate,
+      returnDate: loan.returnDate || null,
+      loanStatus: loan.loanStatus,
+      ...(loan.damaged !== undefined ? { damaged: loan.damaged } : {}),
+    };
   }
 }

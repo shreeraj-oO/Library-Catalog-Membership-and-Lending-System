@@ -10,10 +10,11 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { CopyCounts, LibraryStore } from '../../core/library-store';
-import { Book } from '../../core/models/library.models';
+import { CopyCounts } from '../../core/library-store';
+import { Book, BookCopy } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
 import { BooksService } from '../../core/services/books.service';
+import { BookCopiesService } from '../../core/services/book-copies.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChangeDetectorRef } from '@angular/core';
 import { catchError, forkJoin, map, of } from 'rxjs';
@@ -27,10 +28,10 @@ import { catchError, forkJoin, map, of } from 'rxjs';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Books implements OnInit {
-  private readonly store = inject(LibraryStore);
   private readonly route = inject(ActivatedRoute);
   private readonly transition = inject(RingTransitionService);
   private readonly booksService = inject(BooksService);
+  private readonly bookCopiesService = inject(BookCopiesService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -59,7 +60,9 @@ export class Books implements OnInit {
 
   loadingBooks = false;
   loadError: string | null = null;
-  private apiBooks: Book[] | null = null;
+  private apiBooks: Book[] = [];
+  private apiCopies: BookCopy[] = [];
+  private booksVersion = 0;
   noticeMessage: string | null = null;
   savingBook = false;
   deletingBooks = false;
@@ -70,11 +73,12 @@ export class Books implements OnInit {
   private cachedPublishers: string[] = [];
 
   ngOnInit(): void {
-   const initialSearch = this.route.snapshot.queryParamMap.get('search');
-  if (initialSearch) {
-    this.searchTerm = initialSearch;
-  }
-  this.fetchBooks();
+    const initialSearch = this.route.snapshot.queryParamMap.get('search');
+    if (initialSearch) {
+      this.searchTerm = initialSearch;
+    }
+    this.fetchBooks();
+    this.fetchCopies();
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -113,39 +117,68 @@ export class Books implements OnInit {
   }
 
   get books(): Book[] {
-  return this.apiBooks ?? this.store.books;
-}
+    return this.apiBooks;
+  }
 
   fetchBooks(): void {
-  this.loadingBooks = true;
-  this.loadError = null;
+    this.loadingBooks = true;
+    this.loadError = null;
 
-  this.booksService
-    .getAll({ q: this.searchTerm, category: this.selectedCategory })
-    .pipe(takeUntilDestroyed(this.destroyRef))
-    .subscribe({
-      next: (books) => {
-        this.apiBooks = books;
-        this.lastMetaKey = ''; // force categories/publishers recompute
-        this.loadingBooks = false;
-        this.cdr.markForCheck();
-      },
-      error: (err: Error) => {
-        this.loadError = err.message;
-        this.loadingBooks = false;
-        this.cdr.markForCheck();
-      },
-    });
-}
+    this.booksService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (books) => {
+          this.apiBooks = books;
+          this.booksVersion++;
+          this.lastMetaKey = '';
+          this.loadingBooks = false;
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.loadError = err.message;
+          this.loadingBooks = false;
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  fetchCopies(): void {
+    this.bookCopiesService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (copies) => {
+          this.apiCopies = copies;
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          console.error('Error fetching copies:', err);
+          this.cdr.markForCheck();
+        },
+      });
+  }
 
   copyCounts(bookId?: number): CopyCounts {
-    return bookId === undefined
-      ? { total: 0, available: 0, issued: 0, maintenance: 0 }
-      : this.store.copyCountsForBook(bookId);
+    if (bookId === undefined) {
+      return { total: 0, available: 0, issued: 0, maintenance: 0 };
+    }
+    let total = 0;
+    let available = 0;
+    let issued = 0;
+    let maintenance = 0;
+    for (const copy of this.apiCopies) {
+      if (copy.bookId !== bookId) continue;
+      total++;
+      if (copy.copyStatus === 'AVAILABLE') available++;
+      else if (copy.copyStatus === 'ISSUED') issued++;
+      else maintenance++;
+    }
+    return { total, available, issued, maintenance };
   }
 
   private refreshMetaIfNeeded(): void {
-    const key = `${this.store.version()}:${this.books.length}`;
+    const key = `${this.booksVersion}:${this.apiBooks.length}`;
     if (key === this.lastMetaKey) return;
     this.lastMetaKey = key;
     this.cachedCategories = [
@@ -278,8 +311,8 @@ export class Books implements OnInit {
 
   const requests = ids.map((id) =>
     this.booksService.delete(id).pipe(
-      map(() => ({ id, ok: true as const })),
-      catchError(() => of({ id, ok: false as const })),
+      map(() => ({ id, ok: true as const, message: '' })),
+      catchError((err: Error) => of({ id, ok: false as const, message: err.message })),
     ),
   );
 
@@ -295,13 +328,16 @@ export class Books implements OnInit {
             deletedIds.add(r.id);
             this.selectedIds.delete(r.id);
           } else {
-            blocked.push(titleById.get(r.id) ?? `#${r.id}`);
+            const title = titleById.get(r.id) ?? `#${r.id}`;
+            blocked.push(r.message ? `${title}: ${r.message}` : title);
           }
         }
 
         if (deletedIds.size > 0) {
-          const current = this.apiBooks ?? this.books;
-          this.apiBooks = current.filter((b) => b.bookId === undefined || !deletedIds.has(b.bookId));
+          this.apiBooks = this.apiBooks.filter(
+            (b) => b.bookId === undefined || !deletedIds.has(b.bookId),
+          );
+          this.booksVersion++;
           this.lastMetaKey = '';
         }
 
@@ -313,7 +349,7 @@ export class Books implements OnInit {
         }
 
         if (blocked.length > 0) {
-          this.noticeMessage = `Could not remove (active copies or reservations): ${blocked.join(', ')}.`;
+          this.noticeMessage = `Could not remove: ${blocked.join(' ')}`;
           this.cdr.markForCheck();
           return;
         }
@@ -390,7 +426,8 @@ export class Books implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (created) => {
-          this.apiBooks = [created, ...(this.apiBooks ?? this.books)];
+          this.apiBooks = [created, ...this.apiBooks];
+          this.booksVersion++;
           this.lastMetaKey = '';
           this.savingBook = false;
           this.closeForm();
@@ -405,15 +442,14 @@ export class Books implements OnInit {
     return;
   }
 
-  // Keep existing edit flow (or swap for an update() call once you have @PutMapping)
   const targetId = this.editingBookId;
   this.booksService
     .update(targetId, this.formBook)
     .pipe(takeUntilDestroyed(this.destroyRef))
     .subscribe({
       next: (updated) => {
-        const current = this.apiBooks ?? this.books;
-        this.apiBooks = current.map((b) => (b.bookId === targetId ? updated : b));
+        this.apiBooks = this.apiBooks.map((b) => (b.bookId === targetId ? updated : b));
+        this.booksVersion++;
         this.lastMetaKey = '';
         this.savingBook = false;
         this.closeForm();

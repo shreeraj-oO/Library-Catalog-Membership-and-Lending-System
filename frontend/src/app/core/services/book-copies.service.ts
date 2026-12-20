@@ -1,19 +1,17 @@
-import { environment } from '../../../environments/environment';
-import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { BookCopy,CopyStatus } from '../models/library.models';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { BookCopy, CopyStatus } from '../models/library.models';
+import { handleHttpError } from './http-error.util';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
-export class BookCopiesService {     
-
-  private http = inject(HttpClient);
-
+export class BookCopiesService {
+  private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/book-copies`;
 
-  // GET: Fetch all book copies
   getAll(status?: CopyStatus, bookId?: number): Observable<BookCopy[]> {
     let params = new HttpParams();
 
@@ -25,26 +23,43 @@ export class BookCopiesService {
       params = params.set('bookId', bookId);
     }
 
-    return this.http.get<BookCopy[]>(this.baseUrl, { params });
+    return this.http
+      .get<BookCopy[]>(this.baseUrl, { params })
+      .pipe(catchError((err) => handleHttpError(err, 'Failed to load book copies.')));
   }
 
-  // GET: Fetch a book copy by ID
   getById(id: number): Observable<BookCopy> {
-    return this.http.get<BookCopy>(`${this.baseUrl}/${id}`);
+    return this.http
+      .get<BookCopy>(`${this.baseUrl}/${id}`)
+      .pipe(catchError((err) => handleHttpError(err, `Failed to load book copy #${id}.`)));
   }
 
-  // POST: Create a new book copy
   create(copy: BookCopy): Observable<BookCopy> {
-    return this.http.post<BookCopy>(this.baseUrl, copy);
+    return this.http
+      .post<BookCopy>(this.baseUrl, this.toPayload(copy))
+      .pipe(catchError((err) => handleHttpError(err, 'Failed to add book copy.')));
   }
 
-  // PUT: Update an existing book copy
   update(id: number, copy: BookCopy): Observable<BookCopy> {
-    return this.http.put<BookCopy>(`${this.baseUrl}/${id}`, copy);
+    return this.http
+      .put<BookCopy>(`${this.baseUrl}/${id}`, this.toPayload(copy))
+      .pipe(catchError((err) => handleHttpError(err, `Failed to update book copy #${id}.`)));
   }
 
-  // DELETE: Delete a book copy
   delete(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/${id}`);
+    return this.http
+      .delete<void>(`${this.baseUrl}/${id}`)
+      .pipe(catchError((err) => handleHttpError(err, `Failed to delete book copy #${id}.`)));
+  }
+
+  private toPayload(copy: BookCopy): Omit<BookCopy, 'copyId'> {
+    const notes = copy.conditionNotes?.trim();
+    return {
+      bookId: Number(copy.bookId),
+      accessionNumber: copy.accessionNumber.trim(),
+      shelfLocation: copy.shelfLocation.trim(),
+      copyStatus: copy.copyStatus,
+      conditionNotes: notes ? notes : null,
+    };
   }
 }

@@ -1,28 +1,17 @@
-import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-
-export type MemberStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
-
-export interface Member {
-  memberId?: number;
-  membershipNumber: string;
-  fullName: string;
-  email: string;
-  phone: string;
-  joinDate: string;
-  memberStatus: MemberStatus;
-}
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { Member, MemberStatus } from '../models/library.models';
+import { handleHttpError } from './http-error.util';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class MembersService {
-
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:8080/api/members';
+  private readonly baseUrl = `${environment.apiBaseUrl}/members`;
 
-  // Get all members, optionally filtered by status or search query
   getAll(status?: MemberStatus, q?: string): Observable<Member[]> {
     let params = new HttpParams();
 
@@ -30,30 +19,48 @@ export class MembersService {
       params = params.set('status', status);
     }
 
-    if (q) {
-      params = params.set('q', q);
+    const query = q?.trim();
+    if (query) {
+      params = params.set('q', query);
     }
 
-    return this.http.get<Member[]>(this.apiUrl, { params });
+    return this.http
+      .get<Member[]>(this.baseUrl, { params })
+      .pipe(catchError((err) => handleHttpError(err, 'Failed to load members.')));
   }
 
-  // Get a member by ID
   getById(id: number): Observable<Member> {
-    return this.http.get<Member>(`${this.apiUrl}/${id}`);
+    return this.http
+      .get<Member>(`${this.baseUrl}/${id}`)
+      .pipe(catchError((err) => handleHttpError(err, `Failed to load member #${id}.`)));
   }
 
-  // Add a new member
   create(member: Member): Observable<Member> {
-    return this.http.post<Member>(this.apiUrl, member);
+    return this.http
+      .post<Member>(this.baseUrl, this.toPayload(member))
+      .pipe(catchError((err) => handleHttpError(err, 'Failed to add member.')));
   }
 
-  // Update an existing member
   update(id: number, member: Member): Observable<Member> {
-    return this.http.put<Member>(`${this.apiUrl}/${id}`, member);
+    return this.http
+      .put<Member>(`${this.baseUrl}/${id}`, this.toPayload(member))
+      .pipe(catchError((err) => handleHttpError(err, `Failed to update member #${id}.`)));
   }
 
-  // Delete a member
   delete(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/${id}`);
+    return this.http
+      .delete<void>(`${this.baseUrl}/${id}`)
+      .pipe(catchError((err) => handleHttpError(err, `Failed to delete member #${id}.`)));
+  }
+
+  private toPayload(member: Member): Omit<Member, 'memberId'> {
+    return {
+      membershipNumber: member.membershipNumber.trim(),
+      fullName: member.fullName.trim(),
+      email: member.email.trim(),
+      phone: member.phone.trim(),
+      joinDate: member.joinDate,
+      memberStatus: member.memberStatus,
+    };
   }
 }
