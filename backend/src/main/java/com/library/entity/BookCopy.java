@@ -11,12 +11,8 @@ public class BookCopy {
 
     public enum CopyStatus {
         AVAILABLE,
-        DAMAGED,
-        LOANED,
-        LOST,
-        RESERVED,
-        MAINTENANCE,
-        ISSUED
+        ISSUED,
+        MAINTENANCE
     }
  
     @Id
