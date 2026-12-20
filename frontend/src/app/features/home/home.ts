@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { LibraryStore } from '../../core/library-store';
-import { Book } from '../../core/models/library.models';
+import { Book,BookCopy, Loan } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
 import {
   BranchLayoutResult,
@@ -23,6 +23,8 @@ import {
   buildBookBranchLayout,
 } from './book-branch-layout';
 import { TreeRingCanvas } from './tree-ring-canvas';
+import { BookCopiesService } from '../../core/services/book-copies.service';
+import { LoansService } from '../../core/services/loans.service';
 
 interface SpringState {
   angle: number;
@@ -47,6 +49,8 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   readonly store = inject(LibraryStore);
   private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly transition = inject(RingTransitionService);
+  private readonly bookCopiesService = inject(BookCopiesService);
+  private readonly loansService = inject(LoansService);
 
   @ViewChild('stageSection') stageSectionRef?: ElementRef<HTMLElement>;
   @ViewChild('ringStage') ringStageRef?: ElementRef<HTMLElement>;
@@ -78,6 +82,8 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
 
   // Scroll-cycle rotates batches every ~3.2 scroll units (only visible when > 15 books)
   private readonly scrollBatchIndex = signal(0);
+  private readonly apiCopies = signal<BookCopy[]>([]);
+private readonly apiLoans = signal<Loan[]>([]);
 
   // Demand-driven spring physics state (matches TreeRingCanvas barkBreath equation 1:1)
   private rafId = 0;
@@ -127,6 +133,27 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     const el = this.hostRef.nativeElement;
+
+    // Fetch actual book copies
+  this.bookCopiesService.getAll().subscribe({
+    next: (copies) => {
+      this.apiCopies.set(copies);
+    },
+    error: (err) => {
+      console.error('Error fetching copies:', err);
+    },
+  });
+
+  // Fetch actual loans
+  this.loansService.getAll().subscribe({
+    next: (loans) => {
+      this.apiLoans.set(loans);
+    },
+    error: (err) => {
+      console.error('Error fetching loans:', err);
+    },
+  });
+
     window.addEventListener('wheel', this.onWheelBound, { passive: false });
     el.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
     el.addEventListener('touchmove', this.onTouchMoveBound, { passive: false });
@@ -220,17 +247,43 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   }
 
   get stats(): { label: string; count: number; path: string; status: string; isAlert: boolean }[] {
-    // Reading store.version() ensures live updates when records mutate
-    void this.store.version();
-    const availableCopies = this.store.copies.filter((c) => c.copyStatus === 'AVAILABLE').length;
-    const activeLoans = this.store.loans.filter((l) => l.loanStatus === 'ACTIVE').length;
-    const overdueLoans = this.store.loans.filter((l) => l.loanStatus === 'OVERDUE').length;
-    return [
-      { label: 'Available Copies', count: availableCopies, path: '/copies', status: 'AVAILABLE', isAlert: false },
-      { label: 'Active Loans', count: activeLoans, path: '/loans', status: 'ACTIVE', isAlert: false },
-      { label: 'Overdue', count: overdueLoans, path: '/loans', status: 'OVERDUE', isAlert: overdueLoans > 0 },
-    ];
-  }
+
+  const availableCopies = this.apiCopies().filter(
+    (copy) => copy.copyStatus === 'AVAILABLE'
+  ).length;
+
+  const activeLoans = this.apiLoans().filter(
+    (loan) => loan.loanStatus === 'ACTIVE'
+  ).length;
+
+  const overdueLoans = this.apiLoans().filter(
+    (loan) => loan.loanStatus === 'OVERDUE'
+  ).length;
+
+  return [
+    {
+      label: 'Available Copies',
+      count: availableCopies,
+      path: '/copies',
+      status: 'AVAILABLE',
+      isAlert: false,
+    },
+    {
+      label: 'Active Loans',
+      count: activeLoans,
+      path: '/loans',
+      status: 'ACTIVE',
+      isAlert: false,
+    },
+    {
+      label: 'Overdue',
+      count: overdueLoans,
+      path: '/loans',
+      status: 'OVERDUE',
+      isAlert: overdueLoans > 0,
+    },
+  ];
+}
 
   onCollectionHover(active: boolean): void {
     this.leafTargetAngle = active ? -2.8 : 0;

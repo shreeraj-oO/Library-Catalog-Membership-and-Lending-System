@@ -338,7 +338,8 @@
                   <select name="copyId" [(ngModel)]="loanForm.copyId" required>
                     @for (c of availableCopies; track c.copyId) {
                       <option [ngValue]="c.copyId">
-                        {{ c.accessionNumber }} — {{ store.bookTitle(c.bookId) }}
+                        {{ c.accessionNumber }} —
+        {{ books.find(b => b.bookId === c.bookId)?.title || 'Book #' + c.bookId }}
                       </option>
                     }
                   </select>
