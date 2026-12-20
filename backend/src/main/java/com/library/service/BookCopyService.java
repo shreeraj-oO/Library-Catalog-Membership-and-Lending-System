@@ -96,8 +96,8 @@ public class BookCopyService {
         existing.setAccessionNumber(dto.getAccessionNumber());
         existing.setShelfLocation(dto.getShelfLocation());
         if (dto.getCopyStatus() != null) {
-            if (existing.getCopyStatus() == CopyStatus.LOANED
-                    && dto.getCopyStatus() != CopyStatus.LOANED
+            if (existing.getCopyStatus() == CopyStatus.ISSUED
+                    && dto.getCopyStatus() != CopyStatus.ISSUED
                     && loanRepository.existsByCopyCopyIdAndLoanStatusIn(id, OPEN_LOAN_STATUSES)) {
                 throw new BusinessRuleException(
                         "Return the active loan before changing copy status: " + existing.getAccessionNumber());
