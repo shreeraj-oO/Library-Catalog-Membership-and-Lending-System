@@ -3,6 +3,7 @@
 .env.*
 *.local.properties
 backend/src/main/resources/application-local.properties
+docs/Project_Report.docx
 
 # Java / Maven / Spring Boot
 backend/target/
