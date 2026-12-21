@@ -1,8 +1,17 @@
-import { ChangeDetectionStrategy, Component, HostListener, OnInit, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  HostListener,
+  OnInit,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { LibraryStore, StoreResult } from '../../core/library-store';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import {
   Book,
   BookCopy,
@@ -15,6 +24,11 @@ import {
   ReservationStatus,
 } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
+import { BookCopiesService } from '../../core/services/book-copies.service';
+import { BooksService } from '../../core/services/books.service';
+import { LoansService } from '../../core/services/loans.service';
+import { MembersService } from '../../core/services/members.service';
+import { ReservationsService } from '../../core/services/reservations.service';
 
 type RecordKind = 'copies' | 'members' | 'loans' | 'reservations';
 
@@ -35,6 +49,8 @@ interface RecordRow {
   expiryDate?: string;
 }
 
+const MS_PER_DAY = 86_400_000;
+
 const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   month: 'short',
@@ -51,6 +67,14 @@ function addDaysIso(iso: string, days: number): string {
   const dt = new Date(`${iso}T00:00:00Z`);
   dt.setUTCDate(dt.getUTCDate() + days);
   return dt.toISOString().slice(0, 10);
+}
+
+function parseUtcDay(iso: string): number {
+  return Date.parse(`${iso}T00:00:00Z`);
+}
+
+function daysBetween(fromIso: string, toIso: string): number {
+  return Math.max(0, Math.round((parseUtcDay(toIso) - parseUtcDay(fromIso)) / MS_PER_DAY));
 }
 
 @Component({
@@ -71,9 +95,15 @@ function addDaysIso(iso: string, days: number): string {
   ],
 })
 export class Records implements OnInit {
-  readonly store = inject(LibraryStore);
   private readonly route = inject(ActivatedRoute);
   private readonly transition = inject(RingTransitionService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly booksService = inject(BooksService);
+  private readonly bookCopiesService = inject(BookCopiesService);
+  private readonly membersService = inject(MembersService);
+  private readonly loansService = inject(LoansService);
+  private readonly reservationsService = inject(ReservationsService);
 
   private readonly routeData = toSignal(this.route.data, {
     initialValue: this.route.snapshot.data,
@@ -138,6 +168,13 @@ export class Records implements OnInit {
   returnDateInput = todayIso();
   returnDamaged = false;
 
+  private readonly dataVersion = signal(0);
+  private readonly apiBooks = signal<Book[]>([]);
+  private readonly apiCopies = signal<BookCopy[]>([]);
+  private readonly apiMembers = signal<Member[]>([]);
+  private readonly apiLoans = signal<Loan[]>([]);
+  private readonly apiReservations = signal<Reservation[]>([]);
+
   copyForm: BookCopy = this.emptyCopy();
   memberForm: Member = this.emptyMember();
   loanForm: Loan = this.emptyLoan();
@@ -174,10 +211,125 @@ export class Records implements OnInit {
   private cachedShelves: string[] = ['All'];
 
   ngOnInit(): void {
-    const initialStatus = this.route.snapshot.queryParamMap.get('status');
-    if (initialStatus) {
-      this.status = initialStatus.toUpperCase();
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const initialStatus = params.get('status');
+        this.status = initialStatus ? initialStatus.toUpperCase() : 'All';
+        this.cdr.markForCheck();
+      });
+
+    if (this.kind === 'copies') {
+      this.loadCopies();
+      this.loadLoans();
+      this.loadMembers();
+      this.loadBooks();
+    } else if (this.kind === 'members') {
+      this.loadMembers();
+      this.loadLoans();
+      this.loadCopies();
+      this.loadBooks();
+    } else if (this.kind === 'loans') {
+      this.loadLoans();
+      this.loadCopies();
+      this.loadMembers();
+      this.loadBooks();
+    } else if (this.kind === 'reservations') {
+      this.loadReservations();
+      this.loadMembers();
+      this.loadBooks();
     }
+  }
+
+  loadBooks(): void {
+    this.booksService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (books) => {
+          this.apiBooks.set(books);
+          this.markDataChanged();
+        },
+        error: (err: Error) => {
+          console.error('Error fetching books:', err);
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  loadCopies(): void {
+    this.bookCopiesService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (copies) => {
+          this.apiCopies.set(copies);
+          this.markDataChanged();
+        },
+        error: (err: Error) => {
+          this.noticeMessage = err.message;
+          console.error('Error fetching copies:', err);
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  loadMembers(): void {
+    this.membersService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (members) => {
+          this.apiMembers.set(members);
+          this.markDataChanged();
+        },
+        error: (err: Error) => {
+          this.noticeMessage = err.message;
+          console.error('Error fetching members:', err);
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  loadLoans(): void {
+    this.loansService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (loans) => {
+          this.apiLoans.set(loans);
+          this.markDataChanged();
+        },
+        error: (err: Error) => {
+          this.noticeMessage = err.message;
+          console.error('Error fetching loans:', err);
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  loadReservations(): void {
+    this.reservationsService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (reservations) => {
+          this.apiReservations.set(reservations);
+          this.markDataChanged();
+        },
+        error: (err: Error) => {
+          this.noticeMessage = err.message;
+          console.error('Error fetching reservations:', err);
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  private markDataChanged(): void {
+    this.dataVersion.update((v) => v + 1);
+    this.lastRowsKey = '';
+    this.refreshRowsIfNeeded();
+    this.cdr.markForCheck();
   }
 
   @HostListener('window:keydown.escape')
@@ -196,34 +348,81 @@ export class Records implements OnInit {
   }
 
   get availableCopies(): BookCopy[] {
-    return this.store.copies.filter(
-      (c) => c.copyStatus === 'AVAILABLE' && !this.store.activeLoanForCopy(c.copyId ?? -1),
+    return this.apiCopies().filter(
+      (copy) =>
+        copy.copyStatus === 'AVAILABLE' &&
+        !(copy.copyId !== undefined && this.activeLoanForCopy(copy.copyId)),
     );
   }
 
   get activeMembers(): Member[] {
-    return this.store.members.filter((m) => m.memberStatus === 'ACTIVE');
+    return this.apiMembers().filter((member) => member.memberStatus === 'ACTIVE');
+  }
+
+  get allMembers(): Member[] {
+    return this.apiMembers();
   }
 
   get books(): Book[] {
-    return this.store.books;
+    return this.apiBooks();
+  }
+
+  bookTitle(bookId: number): string {
+    return this.apiBooks().find((book) => book.bookId === bookId)?.title ?? `Book #${bookId}`;
+  }
+
+  memberName(memberId: number): string {
+    return (
+      this.apiMembers().find((member) => member.memberId === memberId)?.fullName ??
+      `Member #${memberId}`
+    );
+  }
+
+  copyName(copyId: number): string {
+    return (
+      this.apiCopies().find((copy) => copy.copyId === copyId)?.accessionNumber ?? `Copy #${copyId}`
+    );
+  }
+
+  bookTitleForCopy(copyId: number): string {
+    const copy = this.apiCopies().find((c) => c.copyId === copyId);
+    return copy ? this.bookTitle(copy.bookId) : this.copyName(copyId);
+  }
+
+  private activeLoanForCopy(copyId: number): Loan | undefined {
+    return this.apiLoans().find(
+      (loan) =>
+        loan.copyId === copyId &&
+        loan.returnDate == null &&
+        (loan.loanStatus === 'ACTIVE' || loan.loanStatus === 'OVERDUE'),
+    );
+  }
+
+  private loanDurationLabel(loan: Loan): string {
+    if (loan.loanStatus === 'RETURNED' && loan.returnDate) {
+      return `Returned in ${daysBetween(loan.issueDate, loan.returnDate)}d`;
+    }
+    const today = todayIso();
+    const held = daysBetween(loan.issueDate, today);
+    const overdue = Math.round((parseUtcDay(today) - parseUtcDay(loan.dueDate)) / MS_PER_DAY);
+    return overdue > 0 ? `${held}d held · ${overdue}d overdue` : `${held}d held`;
   }
 
   private refreshRowsIfNeeded(): void {
     const kind = this.kind;
-    const key = `${kind}:${this.store.version()}:${this.store.books.length}:${this.store.copies.length}:${this.store.members.length}:${this.store.loans.length}:${this.store.reservations.length}`;
+    const key = `${kind}:${this.dataVersion()}:${this.apiBooks().length}:${this.apiCopies().length}:${this.apiMembers().length}:${this.apiLoans().length}:${this.apiReservations().length}`;
     if (key === this.lastRowsKey) return;
     this.lastRowsKey = key;
 
     switch (kind) {
       case 'copies':
-        this.cachedRows = this.store.copies.map((copy) => {
+        this.cachedRows = this.apiCopies().map((copy) => {
           const activeLoan =
-            copy.copyId !== undefined ? this.store.activeLoanForCopy(copy.copyId) : undefined;
+            copy.copyId !== undefined ? this.activeLoanForCopy(copy.copyId) : undefined;
           return {
             id: copy.copyId ?? 0,
             key: copy.accessionNumber,
-            title: this.store.bookTitle(copy.bookId),
+            title: this.bookTitle(copy.bookId),
             subtitle: copy.accessionNumber,
             status: copy.copyStatus,
             shelfLocation: copy.shelfLocation,
@@ -234,7 +433,7 @@ export class Records implements OnInit {
               {
                 label: 'Loaned to',
                 value: activeLoan
-                  ? `${this.store.memberName(activeLoan.memberId)} (${this.store.loanDurationLabel(activeLoan)})`
+                  ? `${this.memberName(activeLoan.memberId)} (${this.loanDurationLabel(activeLoan)})`
                   : '—',
               },
             ],
@@ -242,16 +441,19 @@ export class Records implements OnInit {
         });
         break;
       case 'members':
-        this.cachedRows = this.store.members.map((member) => {
-          const loans =
-            member.memberId !== undefined ? this.store.activeLoansForMember(member.memberId) : [];
+        this.cachedRows = this.apiMembers().map((member) => {
+          const loans = this.apiLoans().filter(
+            (loan) =>
+              loan.memberId === member.memberId &&
+              loan.returnDate == null &&
+              (loan.loanStatus === 'ACTIVE' || loan.loanStatus === 'OVERDUE'),
+          );
           const loanSummary =
             loans.length === 0
               ? 'None'
               : loans
                   .map(
-                    (l) =>
-                      `${this.store.bookTitleForCopy(l.copyId)} (${this.store.loanDurationLabel(l)})`,
+                    (loan) => `${this.bookTitleForCopy(loan.copyId)} (${this.loanDurationLabel(loan)})`,
                   )
                   .join(', ');
           return {
@@ -274,35 +476,35 @@ export class Records implements OnInit {
         });
         break;
       case 'loans':
-        this.cachedRows = this.store.loans.map((loan) => ({
+        this.cachedRows = this.apiLoans().map((loan) => ({
           id: loan.loanId ?? 0,
           key: loan.loanNumber,
           title: loan.loanNumber,
-          subtitle: this.store.bookTitleForCopy(loan.copyId),
+          subtitle: this.bookTitleForCopy(loan.copyId),
           status: loan.loanStatus,
           issueDate: loan.issueDate,
           dueDate: loan.dueDate,
           returnDate: loan.returnDate,
           fields: [
-            { label: 'Member', value: this.store.memberName(loan.memberId) },
-            { label: 'Copy', value: this.store.copyName(loan.copyId) },
+            { label: 'Member', value: this.memberName(loan.memberId) },
+            { label: 'Copy', value: this.copyName(loan.copyId) },
             { label: 'Issued', value: this.formatDate(loan.issueDate) },
             { label: 'Due', value: this.formatDate(loan.dueDate) },
-            { label: 'Duration', value: this.store.loanDurationLabel(loan) },
+            { label: 'Duration', value: this.loanDurationLabel(loan) },
           ],
         }));
         break;
       case 'reservations':
-        this.cachedRows = this.store.reservations.map((reservation) => ({
+        this.cachedRows = this.apiReservations().map((reservation) => ({
           id: reservation.reservationId ?? 0,
           key: String(reservation.reservationId),
-          title: this.store.bookTitle(reservation.bookId),
+          title: this.bookTitle(reservation.bookId),
           subtitle: `Reservation #${reservation.reservationId}`,
           status: reservation.reservationStatus,
           reservationDate: reservation.reservationDate,
           expiryDate: reservation.expiryDate,
           fields: [
-            { label: 'Member', value: this.store.memberName(reservation.memberId) },
+            { label: 'Member', value: this.memberName(reservation.memberId) },
             { label: 'Reserved', value: this.formatDate(reservation.reservationDate) },
             { label: 'Expires', value: this.formatDate(reservation.expiryDate) },
           ],
@@ -311,7 +513,7 @@ export class Records implements OnInit {
     }
 
     this.cachedStatuses = ['All', ...new Set(this.cachedRows.map((row) => row.status))];
-    this.cachedShelves = ['All', ...new Set(this.store.copies.map((c) => c.shelfLocation))].sort(
+    this.cachedShelves = ['All', ...new Set(this.apiCopies().map((c) => c.shelfLocation))].sort(
       (a, b) => (a === 'All' ? -1 : b === 'All' ? 1 : a.localeCompare(b)),
     );
   }
@@ -483,28 +685,81 @@ export class Records implements OnInit {
 
   confirmDeleteSelected(): void {
     this.confirmBulkDelete = false;
-    const errors: string[] = [];
-    for (const id of [...this.selectedIds]) {
-      let res: StoreResult;
+    const ids = [...this.selectedIds];
+    if (ids.length === 0) {
+      this.exitDeleteMode();
+      return;
+    }
+
+    const deleteCall = (id: number): Observable<void> => {
       switch (this.kind) {
         case 'copies':
-          res = this.store.removeCopy(id);
-          break;
+          return this.bookCopiesService.delete(id);
         case 'members':
-          res = this.store.removeMember(id);
-          break;
+          return this.membersService.delete(id);
         case 'loans':
-          res = this.store.removeLoan(id);
-          break;
+          return this.loansService.delete(id);
         case 'reservations':
-          res = this.store.removeReservation(id);
-          break;
+          return this.reservationsService.delete(id);
       }
-      if (res.ok) this.selectedIds.delete(id);
-      else errors.push(res.error ?? `Record #${id} could not be removed.`);
+    };
+
+    const requests = ids.map((id) =>
+      deleteCall(id).pipe(
+        map(() => ({ id, ok: true as const, message: '' })),
+        catchError((err: Error) => of({ id, ok: false as const, message: err.message })),
+      ),
+    );
+
+    forkJoin(requests)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (results) => {
+          const errors: string[] = [];
+          let anyDeleted = false;
+
+          for (const r of results) {
+            if (r.ok) {
+              anyDeleted = true;
+              this.selectedIds.delete(r.id);
+            } else {
+              errors.push(r.message || `Record #${r.id} could not be removed.`);
+            }
+          }
+
+          if (this.selectedIds.size === 0) {
+            this.deleteMode = false;
+          }
+
+          if (anyDeleted) {
+            this.reloadCurrentKind();
+          }
+
+          if (errors.length > 0) {
+            this.noticeMessage = errors.join(' ');
+          }
+
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  private reloadCurrentKind(): void {
+    switch (this.kind) {
+      case 'copies':
+        this.loadCopies();
+        break;
+      case 'members':
+        this.loadMembers();
+        break;
+      case 'loans':
+        this.loadLoans();
+        this.loadCopies();
+        break;
+      case 'reservations':
+        this.loadReservations();
+        break;
     }
-    if (this.selectedIds.size === 0) this.deleteMode = false;
-    if (errors.length > 0) this.noticeMessage = errors.join(' ');
   }
 
   // --- Add / Edit / Return actions ---
@@ -533,61 +788,166 @@ export class Records implements OnInit {
     this.editingId = id;
     this.formError = null;
     switch (this.kind) {
-      case 'copies': {
-        const found = this.store.copies.find((c) => c.copyId === id);
-        if (!found) return;
-        this.copyForm = { ...found };
-        break;
-      }
-      case 'members': {
-        const found = this.store.members.find((m) => m.memberId === id);
-        if (!found) return;
-        this.memberForm = { ...found };
-        break;
-      }
-      case 'loans': {
-        const found = this.store.loans.find((l) => l.loanId === id);
-        if (!found) return;
-        this.loanForm = { ...found };
-        break;
-      }
-      case 'reservations': {
-        const found = this.store.reservations.find((r) => r.reservationId === id);
-        if (!found) return;
-        this.reservationForm = { ...found };
-        break;
-      }
+      case 'copies':
+        this.bookCopiesService
+          .getById(id)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (copy) => {
+              this.copyForm = { ...copy };
+              this.showForm = true;
+              this.cdr.markForCheck();
+            },
+            error: (err: Error) => {
+              this.noticeMessage = err.message;
+              console.error(err);
+              this.cdr.markForCheck();
+            },
+          });
+        return;
+      case 'members':
+        this.membersService
+          .getById(id)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (member) => {
+              this.memberForm = { ...member };
+              this.showForm = true;
+              this.cdr.markForCheck();
+            },
+            error: (err: Error) => {
+              this.noticeMessage = err.message;
+              console.error(err);
+              this.cdr.markForCheck();
+            },
+          });
+        return;
+      case 'loans':
+        this.loansService
+          .getById(id)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (loan) => {
+              this.loanForm = { ...loan };
+              this.showForm = true;
+              this.cdr.markForCheck();
+            },
+            error: (err: Error) => {
+              this.noticeMessage = err.message;
+              console.error(err);
+              this.cdr.markForCheck();
+            },
+          });
+        return;
+      case 'reservations':
+        this.reservationsService
+          .getById(id)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (reservation) => {
+              this.reservationForm = { ...reservation };
+              this.showForm = true;
+              this.cdr.markForCheck();
+            },
+            error: (err: Error) => {
+              this.noticeMessage = err.message;
+              console.error(err);
+              this.cdr.markForCheck();
+            },
+          });
+        return;
     }
-    this.showForm = true;
   }
 
   saveCurrentForm(): void {
-    let res: StoreResult;
-    switch (this.kind) {
-      case 'copies':
-        res = this.store.saveCopy(this.copyForm);
-        break;
-      case 'members':
-        res = this.store.saveMember(this.memberForm);
-        break;
-      case 'loans':
-        res = this.store.saveLoan(this.loanForm);
-        break;
-      case 'reservations':
-        res = this.store.saveReservation(this.reservationForm);
-        break;
-    }
-    if (!res.ok) {
-      this.formError = res.error ?? 'Could not save record.';
+    this.formError = null;
+
+    if (this.kind === 'copies') {
+      const request =
+        this.editingId !== null
+          ? this.bookCopiesService.update(this.editingId, this.copyForm)
+          : this.bookCopiesService.create(this.copyForm);
+      request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.closeForm();
+          this.loadCopies();
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.formError = err.message;
+          console.error(err);
+          this.cdr.markForCheck();
+        },
+      });
       return;
     }
-    this.closeForm();
+
+    if (this.kind === 'members') {
+      const request =
+        this.editingId !== null
+          ? this.membersService.update(this.editingId, this.memberForm)
+          : this.membersService.create(this.memberForm);
+      request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.closeForm();
+          this.loadMembers();
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.formError = err.message;
+          console.error(err);
+          this.cdr.markForCheck();
+        },
+      });
+      return;
+    }
+
+    if (this.kind === 'loans') {
+      const request =
+        this.editingId !== null
+          ? this.loansService.update(this.editingId, this.loanForm)
+          : this.loansService.create(this.loanForm);
+      request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.closeForm();
+          this.loadLoans();
+          this.loadCopies();
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.formError = err.message;
+          console.error(err);
+          this.cdr.markForCheck();
+        },
+      });
+      return;
+    }
+
+    if (this.kind === 'reservations') {
+      const request =
+        this.editingId !== null
+          ? this.reservationsService.update(this.editingId, this.reservationForm)
+          : this.reservationsService.create(this.reservationForm);
+      request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.closeForm();
+          this.loadReservations();
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.formError = err.message;
+          console.error(err);
+          this.cdr.markForCheck();
+        },
+      });
+    }
   }
 
   openReturn(loanId: number): void {
-    const found = this.store.loans.find((l) => l.loanId === loanId);
+    const found = this.apiLoans().find((loan) => loan.loanId === loanId);
     if (!found || found.loanStatus === 'RETURNED') return;
-    this.returningLoan = found;
+
+    this.returningLoan = { ...found };
     this.returnDateInput = todayIso();
     this.returnDamaged = false;
     this.formError = null;
@@ -596,16 +956,30 @@ export class Records implements OnInit {
 
   confirmReturn(): void {
     if (!this.returningLoan?.loanId) return;
-    const res = this.store.returnLoan(
-      this.returningLoan.loanId,
-      this.returnDateInput,
-      this.returnDamaged,
-    );
-    if (!res.ok) {
-      this.formError = res.error ?? 'Could not return loan.';
-      return;
-    }
-    this.closeReturnModal();
+
+    const updatedLoan: Loan = {
+      ...this.returningLoan,
+      returnDate: this.returnDateInput,
+      damaged: this.returnDamaged,
+      loanStatus: 'RETURNED',
+    };
+
+    this.loansService
+      .update(this.returningLoan.loanId, updatedLoan)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.closeReturnModal();
+          this.loadLoans();
+          this.loadCopies();
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.formError = err.message;
+          console.error('Return loan error:', err);
+          this.cdr.markForCheck();
+        },
+      });
   }
 
   closeReturnModal(): void {
@@ -649,10 +1023,48 @@ export class Records implements OnInit {
     this.expiresBy = '';
   }
 
+  private nextAccessionNumber(): string {
+    const existing = new Set(this.apiCopies().map((c) => c.accessionNumber));
+    let maxNum = this.apiCopies().reduce((max, c) => {
+      const m = /(\d+)$/.exec(c.accessionNumber);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 1000);
+    let candidate = `ACC-${maxNum + 1}`;
+    while (existing.has(candidate)) {
+      maxNum++;
+      candidate = `ACC-${maxNum + 1}`;
+    }
+    return candidate;
+  }
+
+  private nextMembershipNumber(): string {
+    const year = new Date().getFullYear();
+    const existing = new Set(this.apiMembers().map((m) => m.membershipNumber));
+    let next = Math.max(0, ...this.apiMembers().map((m) => m.memberId ?? 0)) + 1;
+    let candidate = `MEM-${year}-${String(next).padStart(3, '0')}`;
+    while (existing.has(candidate)) {
+      next++;
+      candidate = `MEM-${year}-${String(next).padStart(3, '0')}`;
+    }
+    return candidate;
+  }
+
+  private nextLoanNumber(): string {
+    const year = new Date().getFullYear();
+    const existing = new Set(this.apiLoans().map((loan) => loan.loanNumber));
+    let next = Math.max(0, ...this.apiLoans().map((loan) => loan.loanId ?? 0)) + 1;
+    let candidate = `LN-${year}-${String(next).padStart(3, '0')}`;
+    while (existing.has(candidate)) {
+      next++;
+      candidate = `LN-${year}-${String(next).padStart(3, '0')}`;
+    }
+    return candidate;
+  }
+
   private emptyCopy(): BookCopy {
     return {
-      bookId: this.store.books[0]?.bookId ?? 1,
-      accessionNumber: this.store.nextAccessionNumber(),
+      bookId: this.books[0]?.bookId ?? 0,
+      accessionNumber: this.nextAccessionNumber(),
       shelfLocation: '',
       copyStatus: 'AVAILABLE',
       conditionNotes: '',
@@ -661,7 +1073,7 @@ export class Records implements OnInit {
 
   private emptyMember(): Member {
     return {
-      membershipNumber: this.store.nextMembershipNumber(),
+      membershipNumber: this.nextMembershipNumber(),
       fullName: '',
       email: '',
       phone: '',
@@ -673,7 +1085,7 @@ export class Records implements OnInit {
   private emptyLoan(): Loan {
     const today = todayIso();
     return {
-      loanNumber: this.store.nextLoanNumber(),
+      loanNumber: this.nextLoanNumber(),
       copyId: this.availableCopies[0]?.copyId ?? 0,
       memberId: this.activeMembers[0]?.memberId ?? 0,
       issueDate: today,
@@ -686,8 +1098,8 @@ export class Records implements OnInit {
   private emptyReservation(): Reservation {
     const today = todayIso();
     return {
-      bookId: this.store.books[0]?.bookId ?? 1,
-      memberId: this.activeMembers[0]?.memberId ?? this.store.members[0]?.memberId ?? 1,
+      bookId: this.books[0]?.bookId ?? 0,
+      memberId: this.activeMembers[0]?.memberId ?? 0,
       reservationDate: today,
       expiryDate: addDaysIso(today, 7),
       reservationStatus: 'ACTIVE',

@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   OnDestroy,
@@ -13,8 +14,9 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LibraryStore } from '../../core/library-store';
-import { Book } from '../../core/models/library.models';
+import { Book, BookCopy, Loan } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
 import {
   BranchLayoutResult,
@@ -23,6 +25,9 @@ import {
   buildBookBranchLayout,
 } from './book-branch-layout';
 import { TreeRingCanvas } from './tree-ring-canvas';
+import { BooksService } from '../../core/services/books.service';
+import { BookCopiesService } from '../../core/services/book-copies.service';
+import { LoansService } from '../../core/services/loans.service';
 
 interface SpringState {
   angle: number;
@@ -47,6 +52,10 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   readonly store = inject(LibraryStore);
   private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly transition = inject(RingTransitionService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly booksService = inject(BooksService);
+  private readonly bookCopiesService = inject(BookCopiesService);
+  private readonly loansService = inject(LoansService);
 
   @ViewChild('stageSection') stageSectionRef?: ElementRef<HTMLElement>;
   @ViewChild('ringStage') ringStageRef?: ElementRef<HTMLElement>;
@@ -78,6 +87,9 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
 
   // Scroll-cycle rotates batches every ~3.2 scroll units (only visible when > 15 books)
   private readonly scrollBatchIndex = signal(0);
+  private readonly apiBooks = signal<Book[]>([]);
+  private readonly apiCopies = signal<BookCopy[]>([]);
+  private readonly apiLoans = signal<Loan[]>([]);
 
   // Demand-driven spring physics state (matches TreeRingCanvas barkBreath equation 1:1)
   private rafId = 0;
@@ -127,6 +139,31 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     const el = this.hostRef.nativeElement;
+
+    this.booksService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (books) => this.apiBooks.set(books),
+        error: (err) => console.error('Error fetching books:', err),
+      });
+
+    this.bookCopiesService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (copies) => this.apiCopies.set(copies),
+        error: (err) => console.error('Error fetching copies:', err),
+      });
+
+    this.loansService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (loans) => this.apiLoans.set(loans),
+        error: (err) => console.error('Error fetching loans:', err),
+      });
+
     window.addEventListener('wheel', this.onWheelBound, { passive: false });
     el.addEventListener('touchstart', this.onTouchStartBound, { passive: true });
     el.addEventListener('touchmove', this.onTouchMoveBound, { passive: false });
@@ -210,27 +247,54 @@ export class LibraryHome implements OnInit, AfterViewInit, OnDestroy {
   get branches(): BranchLayoutResult {
     const w = this.wallBounds();
     const activeBatch = this.visitBatchBase + this.scrollBatchIndex();
-    const booksKey = this.store.books.map((book) => `${book.bookId ?? ''}:${book.title}`).join('|');
+    const books = this.apiBooks();
+    const booksKey = books.map((book) => `${book.bookId ?? ''}:${book.title}`).join('|');
     const key = `${booksKey}#${w.minX},${w.maxX},${w.minY},${w.maxY}#${activeBatch}`;
     if (key !== this.lastKey) {
       this.lastKey = key;
-      this.cachedLayout = buildBookBranchLayout(this.store.books, w, activeBatch);
+      this.cachedLayout = buildBookBranchLayout(books, w, activeBatch);
     }
     return this.cachedLayout;
   }
 
   get stats(): { label: string; count: number; path: string; status: string; isAlert: boolean }[] {
-    // Reading store.version() ensures live updates when records mutate
-    void this.store.version();
-    const availableCopies = this.store.copies.filter((c) => c.copyStatus === 'AVAILABLE').length;
-    const activeLoans = this.store.loans.filter((l) => l.loanStatus === 'ACTIVE').length;
-    const overdueLoans = this.store.loans.filter((l) => l.loanStatus === 'OVERDUE').length;
-    return [
-      { label: 'Available Copies', count: availableCopies, path: '/copies', status: 'AVAILABLE', isAlert: false },
-      { label: 'Active Loans', count: activeLoans, path: '/loans', status: 'ACTIVE', isAlert: false },
-      { label: 'Overdue', count: overdueLoans, path: '/loans', status: 'OVERDUE', isAlert: overdueLoans > 0 },
-    ];
-  }
+
+  const availableCopies = this.apiCopies().filter(
+    (copy) => copy.copyStatus === 'AVAILABLE'
+  ).length;
+
+  const activeLoans = this.apiLoans().filter(
+    (loan) => loan.loanStatus === 'ACTIVE'
+  ).length;
+
+  const overdueLoans = this.apiLoans().filter(
+    (loan) => loan.loanStatus === 'OVERDUE'
+  ).length;
+
+  return [
+    {
+      label: 'Available Copies',
+      count: availableCopies,
+      path: '/copies',
+      status: 'AVAILABLE',
+      isAlert: false,
+    },
+    {
+      label: 'Active Loans',
+      count: activeLoans,
+      path: '/loans',
+      status: 'ACTIVE',
+      isAlert: false,
+    },
+    {
+      label: 'Overdue',
+      count: overdueLoans,
+      path: '/loans',
+      status: 'OVERDUE',
+      isAlert: overdueLoans > 0,
+    },
+  ];
+}
 
   onCollectionHover(active: boolean): void {
     this.leafTargetAngle = active ? -2.8 : 0;

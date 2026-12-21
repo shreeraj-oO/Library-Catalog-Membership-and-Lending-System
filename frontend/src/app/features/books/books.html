@@ -108,6 +108,12 @@
       <p class="filter-range-warning" role="alert">Year from is greater than year to.</p>
     }
 
+    @if (loadingBooks) {
+      <p class="empty-state" role="status">Loading catalogue…</p>
+    } @else if (loadError) {
+      <p class="filter-range-warning" role="alert">{{ loadError }}</p>
+    }
+
     <div class="record-scroll">
       <div class="record-list">
         @for (book of filteredBooks; track book.bookId) {
@@ -246,8 +252,12 @@
           }
           <div class="form-actions">
             <button type="button" class="cancel-button" (click)="closeForm()">Cancel</button>
-            <button type="submit" class="save-button" [disabled]="bookForm.invalid">
-              {{ editingBookId !== null ? 'Save record' : 'Add to catalogue' }}
+            <button type="submit" class="save-button" [disabled]="bookForm.invalid || savingBook">
+              @if (savingBook) {
+                Saving…
+              } @else {
+                {{ editingBookId !== null ? 'Save record' : 'Add to catalogue' }}
+              }
             </button>
           </div>
         </form>
@@ -277,8 +287,8 @@
           <button #confirmCancelBtn type="button" class="cancel-button" (click)="cancelBulkDelete()">
             Cancel
           </button>
-          <button type="button" class="danger-button" (click)="confirmDeleteSelected()">
-            Remove selected
+          <button type="button" class="danger-button" [disabled]="deletingBooks" (click)="confirmDeleteSelected()">
+            {{ deletingBooks ? 'Removing…' : 'Remove selected' }}
           </button>
         </div>
       </section>

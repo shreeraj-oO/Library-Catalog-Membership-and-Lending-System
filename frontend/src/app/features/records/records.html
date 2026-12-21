@@ -338,7 +338,7 @@
                   <select name="copyId" [(ngModel)]="loanForm.copyId" required>
                     @for (c of availableCopies; track c.copyId) {
                       <option [ngValue]="c.copyId">
-                        {{ c.accessionNumber }} — {{ store.bookTitle(c.bookId) }}
+                        {{ c.accessionNumber }} — {{ bookTitle(c.bookId) }}
                       </option>
                     }
                   </select>
@@ -383,7 +383,7 @@
               <label>
                 Member
                 <select name="memberId" [(ngModel)]="reservationForm.memberId" [disabled]="editingId !== null" required>
-                  @for (m of (editingId === null ? activeMembers : store.members); track m.memberId) {
+                  @for (m of (editingId === null ? activeMembers : allMembers); track m.memberId) {
                     <option [ngValue]="m.memberId">
                       {{ m.fullName }} ({{ m.membershipNumber }})
                     </option>
@@ -438,7 +438,7 @@
           <button type="button" class="close-button" aria-label="Close return dialog" (click)="closeReturnModal()">×</button>
         </div>
         <p class="dialog-copy">
-          Returning <em>{{ store.bookTitleForCopy(loan.copyId) }}</em> ({{ store.copyName(loan.copyId) }}) from {{ store.memberName(loan.memberId) }}.
+          Returning <em>{{ bookTitleForCopy(loan.copyId) }}</em> ({{ copyName(loan.copyId) }}) from {{ memberName(loan.memberId) }}.
         </p>
         <label>
           Return date

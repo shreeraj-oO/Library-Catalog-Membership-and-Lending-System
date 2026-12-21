@@ -1,16 +1,26 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { environment } from '../environments/environment';
 import { App } from './app';
 import { routes } from './app.routes';
 import { MAX_BRANCH_BOOKS, buildBookBranchLayout } from './features/home/book-branch-layout';
 import { LibraryStore } from './core/library-store';
 
 describe('App', () => {
+  let httpMock: HttpTestingController;
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes)],
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
   });
 
   it('should create the app', () => {
@@ -22,7 +32,13 @@ describe('App', () => {
   it('should render the four borderless bottom links on the home page', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
+    const store = TestBed.inject(LibraryStore);
     await router.navigateByUrl('/overview');
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/books`).flush(store.books);
+    httpMock.expectOne(`${environment.apiBaseUrl}/book-copies`).flush(store.copies);
+    httpMock.expectOne(`${environment.apiBaseUrl}/loans`).flush(store.loans);
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -47,7 +63,12 @@ describe('App', () => {
   it('should show ← BACK on the left and five section links on workspace routes', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
+    const store = TestBed.inject(LibraryStore);
     await router.navigateByUrl('/books');
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/books`).flush(store.books);
+    httpMock.expectOne(`${environment.apiBaseUrl}/book-copies`).flush(store.copies);
     fixture.detectChanges();
     await fixture.whenStable();
 
