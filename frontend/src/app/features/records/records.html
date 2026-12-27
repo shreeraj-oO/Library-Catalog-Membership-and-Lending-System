@@ -81,6 +81,16 @@
             Condition contains
             <input type="text" [(ngModel)]="conditionQuery" placeholder="e.g. binding, new" />
           </label>
+          <label>
+            Sort by
+            <select [(ngModel)]="copySort" aria-label="Sort copies">
+              <option value="default">Default order</option>
+              <option value="year-asc">Book year: Oldest first (asc)</option>
+              <option value="year-desc">Book year: Newest first (desc)</option>
+              <option value="copies-asc">Total copies: Fewest first (asc)</option>
+              <option value="copies-desc">Total copies: Most first (desc)</option>
+            </select>
+          </label>
         }
         @case ('members') {
           <label>
@@ -138,6 +148,16 @@
               <option value="OPEN">Not yet returned</option>
             </select>
           </label>
+          <label>
+            Sort by
+            <select [(ngModel)]="loanSort" aria-label="Sort loans">
+              <option value="default">Default order</option>
+              <option value="issue-asc">Issue date: Oldest first (asc)</option>
+              <option value="issue-desc">Issue date: Newest first (desc)</option>
+              <option value="due-asc">Due date: Soonest first (asc)</option>
+              <option value="due-desc">Due date: Latest first (desc)</option>
+            </select>
+          </label>
         }
         @case ('reservations') {
           <label>
@@ -151,6 +171,16 @@
           <label>
             Expires by
             <input type="date" [(ngModel)]="expiresBy" />
+          </label>
+          <label>
+            Sort by
+            <select [(ngModel)]="reservationSort" aria-label="Sort reservations">
+              <option value="default">Default order</option>
+              <option value="reserved-asc">Reserved date: Oldest first (asc)</option>
+              <option value="reserved-desc">Reserved date: Newest first (desc)</option>
+              <option value="expiry-asc">Expiry date: Soonest first (asc)</option>
+              <option value="expiry-desc">Expiry date: Latest first (desc)</option>
+            </select>
           </label>
         }
       }

@@ -41,6 +41,8 @@ interface RecordRow {
   fields: { label: string; value: string }[];
   shelfLocation?: string;
   conditionNotes?: string | null;
+  publicationYear?: number;
+  bookCopyCount?: number;
   joinDate?: string;
   issueDate?: string;
   dueDate?: string;
@@ -139,6 +141,7 @@ export class Records implements OnInit {
   // Granular filters
   shelfFilter = 'All';
   conditionQuery = '';
+  copySort: 'default' | 'year-asc' | 'year-desc' | 'copies-asc' | 'copies-desc' = 'default';
   joinExactDate = '';
   joinFrom = '';
   joinTo = '';
@@ -150,9 +153,12 @@ export class Records implements OnInit {
   returnedFrom = '';
   returnedTo = '';
   returnState: 'All' | 'RETURNED' | 'OPEN' = 'All';
+  loanSort: 'default' | 'issue-asc' | 'issue-desc' | 'due-asc' | 'due-desc' = 'default';
   reservedFrom = '';
   reservedTo = '';
   expiresBy = '';
+  reservationSort: 'default' | 'reserved-asc' | 'reserved-desc' | 'expiry-asc' | 'expiry-desc' =
+    'default';
 
   // Bulk multi-select delete (no per-row Remove button)
   deleteMode = false;
@@ -427,7 +433,15 @@ export class Records implements OnInit {
     this.lastRowsKey = key;
 
     switch (kind) {
-      case 'copies':
+      case 'copies': {
+        const copyCountsByBook = new Map<number, number>();
+        for (const c of this.apiCopies()) {
+          copyCountsByBook.set(c.bookId, (copyCountsByBook.get(c.bookId) ?? 0) + 1);
+        }
+        const yearByBook = new Map<number, number>();
+        for (const b of this.apiBooks()) {
+          if (b.bookId !== undefined) yearByBook.set(b.bookId, b.publicationYear);
+        }
         this.cachedRows = this.apiCopies().map((copy) => {
           const activeLoan =
             copy.copyId !== undefined ? this.activeLoanForCopy(copy.copyId) : undefined;
@@ -439,6 +453,8 @@ export class Records implements OnInit {
             status: copy.copyStatus,
             shelfLocation: copy.shelfLocation,
             conditionNotes: copy.conditionNotes,
+            publicationYear: yearByBook.get(copy.bookId),
+            bookCopyCount: copyCountsByBook.get(copy.bookId) ?? 0,
             fields: [
               { label: 'Shelf', value: copy.shelfLocation },
               { label: 'Condition', value: copy.conditionNotes || '—' },
@@ -452,6 +468,7 @@ export class Records implements OnInit {
           };
         });
         break;
+      }
       case 'members':
         this.cachedRows = this.apiMembers().map((member) => {
           const loans = this.apiLoans().filter(
@@ -571,7 +588,11 @@ export class Records implements OnInit {
   get activeFilterCount(): number {
     switch (this.kind) {
       case 'copies':
-        return (this.shelfFilter !== 'All' ? 1 : 0) + (this.conditionQuery.trim() ? 1 : 0);
+        return (
+          (this.shelfFilter !== 'All' ? 1 : 0) +
+          (this.conditionQuery.trim() ? 1 : 0) +
+          (this.copySort !== 'default' ? 1 : 0)
+        );
       case 'members':
         return (
           (this.joinExactDate ? 1 : 0) +
@@ -587,18 +608,22 @@ export class Records implements OnInit {
           (this.dueBy ? 1 : 0) +
           (this.returnedFrom ? 1 : 0) +
           (this.returnedTo ? 1 : 0) +
-          (this.returnState !== 'All' ? 1 : 0)
+          (this.returnState !== 'All' ? 1 : 0) +
+          (this.loanSort !== 'default' ? 1 : 0)
         );
       case 'reservations':
         return (
-          (this.reservedFrom ? 1 : 0) + (this.reservedTo ? 1 : 0) + (this.expiresBy ? 1 : 0)
+          (this.reservedFrom ? 1 : 0) +
+          (this.reservedTo ? 1 : 0) +
+          (this.expiresBy ? 1 : 0) +
+          (this.reservationSort !== 'default' ? 1 : 0)
         );
     }
   }
 
   get filteredRows(): RecordRow[] {
     const query = this.search.trim().toLowerCase();
-    return this.rows.filter((row) => {
+    const list = this.rows.filter((row) => {
       if (this.status !== 'All' && row.status !== this.status) return false;
       if (
         query &&
@@ -655,6 +680,51 @@ export class Records implements OnInit {
         }
       }
     });
+
+    if (this.kind === 'copies' && this.copySort !== 'default') {
+      return [...list].sort((a, b) => {
+        let diff = 0;
+        if (this.copySort === 'year-asc') {
+          diff = (a.publicationYear ?? 0) - (b.publicationYear ?? 0);
+        } else if (this.copySort === 'year-desc') {
+          diff = (b.publicationYear ?? 0) - (a.publicationYear ?? 0);
+        } else if (this.copySort === 'copies-asc') {
+          diff = (a.bookCopyCount ?? 0) - (b.bookCopyCount ?? 0);
+        } else if (this.copySort === 'copies-desc') {
+          diff = (b.bookCopyCount ?? 0) - (a.bookCopyCount ?? 0);
+        }
+        return diff !== 0 ? diff : a.title.localeCompare(b.title);
+      });
+    }
+
+    if (this.kind === 'loans' && this.loanSort !== 'default') {
+      return [...list].sort((a, b) => {
+        const cmpDate = (x?: string, y?: string) => (x ?? '').localeCompare(y ?? '');
+        let diff = 0;
+        if (this.loanSort === 'issue-asc') diff = cmpDate(a.issueDate, b.issueDate);
+        else if (this.loanSort === 'issue-desc') diff = cmpDate(b.issueDate, a.issueDate);
+        else if (this.loanSort === 'due-asc') diff = cmpDate(a.dueDate, b.dueDate);
+        else if (this.loanSort === 'due-desc') diff = cmpDate(b.dueDate, a.dueDate);
+        return diff !== 0 ? diff : a.title.localeCompare(b.title);
+      });
+    }
+
+    if (this.kind === 'reservations' && this.reservationSort !== 'default') {
+      return [...list].sort((a, b) => {
+        const cmpDate = (x?: string, y?: string) => (x ?? '').localeCompare(y ?? '');
+        let diff = 0;
+        if (this.reservationSort === 'reserved-asc')
+          diff = cmpDate(a.reservationDate, b.reservationDate);
+        else if (this.reservationSort === 'reserved-desc')
+          diff = cmpDate(b.reservationDate, a.reservationDate);
+        else if (this.reservationSort === 'expiry-asc') diff = cmpDate(a.expiryDate, b.expiryDate);
+        else if (this.reservationSort === 'expiry-desc')
+          diff = cmpDate(b.expiryDate, a.expiryDate);
+        return diff !== 0 ? diff : a.title.localeCompare(b.title);
+      });
+    }
+
+    return list;
   }
 
   // --- Bulk multi-select delete ---
@@ -1082,6 +1152,7 @@ export class Records implements OnInit {
     this.status = 'All';
     this.shelfFilter = 'All';
     this.conditionQuery = '';
+    this.copySort = 'default';
     this.joinExactDate = '';
     this.joinFrom = '';
     this.joinTo = '';
@@ -1093,9 +1164,11 @@ export class Records implements OnInit {
     this.returnedFrom = '';
     this.returnedTo = '';
     this.returnState = 'All';
+    this.loanSort = 'default';
     this.reservedFrom = '';
     this.reservedTo = '';
     this.expiresBy = '';
+    this.reservationSort = 'default';
   }
 
   private nextAccessionNumber(): string {
