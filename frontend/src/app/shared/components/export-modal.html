@@ -1,0 +1,258 @@
+<div class="form-overlay" (click)="closed.emit()">
+  <section
+    class="book-form export-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="export-modal-title"
+    (click)="$event.stopPropagation()"
+  >
+    <div class="form-heading">
+      <div>
+        <p class="workspace-kicker">CSV / ZIP Export</p>
+        <h2 id="export-modal-title">Export library records</h2>
+      </div>
+      <button type="button" class="close-button" aria-label="Close export modal" (click)="closed.emit()">×</button>
+    </div>
+
+    @if (loading) {
+      <p class="empty-state" role="status">Loading all library records…</p>
+    } @else if (loadError) {
+      <p class="form-error" role="alert">{{ loadError }}</p>
+    } @else {
+      <div class="export-scope-row">
+        <label>
+          Scope
+          <select [(ngModel)]="filters.scope">
+            <option value="all">All records (default)</option>
+            <option value="filtered">Current page filters</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="entity-checklist" role="group" aria-labelledby="export-pages-legend">
+        <span id="export-pages-legend" class="entity-checklist-legend">Pages to export</span>
+        @if (allowBundleSelection) {
+          <label class="select-all-row">
+            <input
+              type="checkbox"
+              [checked]="allSelected"
+              (change)="selectAllEntities($any($event.target).checked)"
+            />
+            <span>Select all ({{ configs.length }}) — bundles into .zip when more than 1</span>
+          </label>
+        }
+
+        <ul class="entity-checklist-items">
+          @for (cfg of configs; track cfg.entity) {
+            @let isSelected = selectedEntities.has(cfg.entity);
+            @let isExpanded = expandedEntities.has(cfg.entity);
+            @let count = filteredCount(cfg);
+            @let fCount = activeFilterCount(cfg.entity);
+
+            <li class="entity-checklist-item" [class.is-selected]="isSelected">
+              <div class="entity-item-header">
+                <label class="entity-check-label">
+                  @if (allowBundleSelection) {
+                    <input
+                      type="checkbox"
+                      [checked]="isSelected"
+                      (change)="toggleEntity(cfg.entity)"
+                    />
+                  }
+                  <span class="entity-name">{{ cfg.label }}</span>
+                  <span class="entity-count">
+                    {{ count }} {{ count === 1 ? 'row' : 'rows' }}
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  class="entity-filter-toggle"
+                  [class.open]="isExpanded"
+                  [attr.aria-expanded]="isExpanded"
+                  (click)="toggleFilters(cfg.entity)"
+                >
+                  Filters
+                  @if (fCount > 0) {
+                    <span class="entity-filter-badge">{{ fCount }}</span>
+                  }
+                  <span aria-hidden="true">{{ isExpanded ? '▴' : '▾' }}</span>
+                </button>
+              </div>
+
+              @if (isExpanded) {
+                <div class="entity-sublist">
+                  @switch (cfg.entity) {
+                    @case ('books') {
+                      <div class="form-row">
+                        <label>
+                          Category
+                          <select [(ngModel)]="filters.category">
+                            <option value="All">All categories</option>
+                            @for (cat of cfg.categories ?? []; track cat) {
+                              @if (cat !== 'All') {
+                                <option [value]="cat">{{ cat }}</option>
+                              }
+                            }
+                          </select>
+                        </label>
+                        <label>
+                          Publisher
+                          <select [(ngModel)]="filters.publisher">
+                            <option value="All">All publishers</option>
+                            @for (pub of cfg.publishers ?? []; track pub) {
+                              @if (pub !== 'All') {
+                                <option [value]="pub">{{ pub }}</option>
+                              }
+                            }
+                          </select>
+                        </label>
+                      </div>
+                      <div class="form-row">
+                        <label>
+                          Year from
+                          <input type="number" [(ngModel)]="filters.yearFrom" min="1000" max="2100" />
+                        </label>
+                        <label>
+                          Year to
+                          <input type="number" [(ngModel)]="filters.yearTo" min="1000" max="2100" />
+                        </label>
+                      </div>
+                    }
+                    @case ('copies') {
+                      <div class="form-row">
+                        <label>
+                          Status
+                          <select [(ngModel)]="filters.copyStatus">
+                            <option value="ALL">All statuses</option>
+                            <option value="AVAILABLE">AVAILABLE</option>
+                            <option value="ISSUED">ISSUED</option>
+                            <option value="MAINTENANCE">MAINTENANCE</option>
+                          </select>
+                        </label>
+                        <label>
+                          Shelf location
+                          <input type="text" [(ngModel)]="filters.shelfLocation" placeholder="e.g. CS-A1" />
+                        </label>
+                      </div>
+                    }
+                    @case ('members') {
+                      <div class="form-row">
+                        <label>
+                          Status
+                          <select [(ngModel)]="filters.memberStatus">
+                            <option value="ALL">All statuses</option>
+                            <option value="ACTIVE">ACTIVE</option>
+                            <option value="INACTIVE">INACTIVE</option>
+                            <option value="SUSPENDED">SUSPENDED</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div class="form-row">
+                        <label>Joined from <input type="date" [(ngModel)]="filters.joinDateFrom" /></label>
+                        <label>Joined to <input type="date" [(ngModel)]="filters.joinDateTo" /></label>
+                      </div>
+                    }
+                    @case ('loans') {
+                      <div class="form-row">
+                        <label>
+                          Status
+                          <select [(ngModel)]="filters.loanStatus">
+                            <option value="ALL">All loans</option>
+                            <option value="OVERDUE">OVERDUE</option>
+                            <option value="ACTIVE">ACTIVE</option>
+                            <option value="RETURNED">RETURNED</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div class="form-row">
+                        <label>Date from <input type="date" [(ngModel)]="filters.loanDateFrom" /></label>
+                        <label>Date to <input type="date" [(ngModel)]="filters.loanDateTo" /></label>
+                      </div>
+                    }
+                    @case ('reservations') {
+                      <div class="form-row">
+                        <label>
+                          Status
+                          <select [(ngModel)]="filters.reservationStatus">
+                            <option value="ALL">All statuses</option>
+                            <option value="ACTIVE">ACTIVE</option>
+                            <option value="FULFILLED">FULFILLED</option>
+                            <option value="CANCELLED">CANCELLED</option>
+                            <option value="EXPIRED">EXPIRED</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div class="form-row">
+                        <label>Date from <input type="date" [(ngModel)]="filters.reservationDateFrom" /></label>
+                        <label>Date to <input type="date" [(ngModel)]="filters.reservationDateTo" /></label>
+                      </div>
+                    }
+                  }
+
+                  <div class="form-row">
+                    <label>
+                      Sort by
+                      <select
+                        [ngModel]="sortKeyFor(cfg)"
+                        (ngModelChange)="setSortKey(cfg, $event)"
+                      >
+                        @for (opt of cfg.sortOptions; track opt.key) {
+                          <option [value]="opt.key">{{ opt.label }}</option>
+                        }
+                      </select>
+                    </label>
+                    <label>
+                      Direction
+                      <select
+                        [ngModel]="directionFor(cfg)"
+                        (ngModelChange)="setDirection(cfg, $event)"
+                      >
+                        <option value="asc">Ascending</option>
+                        <option value="desc">Descending</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  @if (fCount > 0) {
+                    <div class="sublist-actions">
+                      <button
+                        type="button"
+                        class="sublist-reset"
+                        (click)="resetEntityFilters(cfg.entity)"
+                      >
+                        Reset {{ cfg.label.toLowerCase() }} filters
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+
+      @if (targetConfigs.length > 0 && previewRowCount === 0) {
+        <p class="form-error" role="status">
+          No records match the current scope and filters. Loosen filters or switch scope.
+        </p>
+      }
+    }
+
+    <div class="form-actions">
+      <button type="button" class="cancel-button" (click)="closed.emit()">Cancel</button>
+      <button
+        type="button"
+        class="save-button"
+        [disabled]="loading || !!loadError || targetConfigs.length === 0 || previewRowCount === 0"
+        (click)="exportNow()"
+      >
+        {{
+          allowBundleSelection && targetConfigs.length > 1
+            ? 'Download .zip (' + targetConfigs.length + ' CSVs · ' + previewRowCount + ' rows)'
+            : 'Download .csv (' + previewRowCount + (previewRowCount === 1 ? ' row)' : ' rows)')
+        }}
+      </button>
+    </div>
+  </section>
+</div>

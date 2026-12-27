@@ -146,6 +146,11 @@
   transform: translateX(-3px);
 }
 
+.export-nav-button {
+  position: absolute;
+  right: clamp(16px, 3.2vw, 44px);
+}
+
 .nav-links {
   display: flex;
   flex-wrap: wrap;
@@ -207,7 +212,8 @@
     gap: 8px 14px;
     padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
   }
-  .back-link {
+  .back-link,
+  .export-nav-button {
     position: static;
   }
   .nav-links {

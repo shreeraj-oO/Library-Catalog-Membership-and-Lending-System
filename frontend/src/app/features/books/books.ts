@@ -19,6 +19,7 @@ import { CANONICAL_CATEGORIES } from '../../core/services/book-lookup.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChangeDetectorRef } from '@angular/core';
 import { catchError, forkJoin, map, of } from 'rxjs';
+import { LibraryExportService } from '../../core/services/library-export.service';
 
 @Component({
   selector: 'app-books',
@@ -33,6 +34,7 @@ export class Books implements OnInit {
   private readonly transition = inject(RingTransitionService);
   private readonly booksService = inject(BooksService);
   private readonly bookCopiesService = inject(BookCopiesService);
+  private readonly libraryExportService = inject(LibraryExportService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -55,6 +57,7 @@ export class Books implements OnInit {
   confirmBulkDelete = false;
 
   showForm = false;
+
   editingBookId: number | null = null;
   formError: string | null = null;
   currentYear = new Date().getFullYear();
@@ -81,6 +84,8 @@ export class Books implements OnInit {
     }
     this.fetchBooks();
     this.fetchCopies();
+    this.libraryExportService.registerActivePage('books', () => this.filteredBooks);
+    this.destroyRef.onDestroy(() => this.libraryExportService.clearActivePage('books'));
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -95,6 +100,7 @@ export class Books implements OnInit {
       } else if (this.deleteMode) {
         this.exitDeleteMode();
       }
+      
       return;
     }
 

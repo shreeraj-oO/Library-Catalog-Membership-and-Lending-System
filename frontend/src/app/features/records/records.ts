@@ -29,6 +29,7 @@ import { BooksService } from '../../core/services/books.service';
 import { LoansService } from '../../core/services/loans.service';
 import { MembersService } from '../../core/services/members.service';
 import { ReservationsService } from '../../core/services/reservations.service';
+import { LibraryExportService } from '../../core/services/library-export.service';
 
 type RecordKind = 'copies' | 'members' | 'loans' | 'reservations';
 
@@ -107,6 +108,7 @@ export class Records implements OnInit {
   private readonly membersService = inject(MembersService);
   private readonly loansService = inject(LoansService);
   private readonly reservationsService = inject(ReservationsService);
+  private readonly libraryExportService = inject(LibraryExportService);
 
   private readonly routeData = toSignal(this.route.data, {
     initialValue: this.route.snapshot.data,
@@ -249,6 +251,10 @@ export class Records implements OnInit {
       this.loadMembers();
       this.loadBooks();
     }
+
+    const activeKind = this.kind;
+    this.libraryExportService.registerActivePage(activeKind, () => this.filteredRows);
+    this.destroyRef.onDestroy(() => this.libraryExportService.clearActivePage(activeKind));
   }
 
   loadBooks(): void {
