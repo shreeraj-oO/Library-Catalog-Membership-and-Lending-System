@@ -7,7 +7,11 @@ import { routes } from '../../app.routes';
 import { LibraryStore } from '../../core/library-store';
 import {
   BookLookupService,
+  CANONICAL_CATEGORIES,
   isIsbnQuery,
+  mapToCanonicalCategory,
+  parseBookQuery,
+  suggestShelfLocation,
   validateBookFields,
 } from '../../core/services/book-lookup.service';
 import { Records } from '../records/records';
@@ -82,7 +86,7 @@ describe('BookLookupService & BatchAdd', () => {
       expect.objectContaining({
         isbn: '9780735211292',
         source: 'google-books',
-        category: 'Education',
+        category: 'Self-Help',
       }),
     ]);
   });
@@ -100,6 +104,95 @@ describe('BookLookupService & BatchAdd', () => {
 
     expect(errorMsg).toContain('Metadata lookup failed');
     expect(errorMsg).toContain('429');
+  });
+
+  it('parses Title/Author/Genre/by queries and ranks Kafka above obscure Metamorphosis hits', () => {
+    expect(parseBookQuery('White nights, Dostoevsky')).toEqual(
+      expect.objectContaining({ title: 'White nights', authorHint: 'Dostoevsky', genreHint: '' }),
+    );
+    expect(parseBookQuery('Precious Stars, romance')).toEqual(
+      expect.objectContaining({ title: 'Precious Stars', authorHint: '', genreHint: 'romance' }),
+    );
+    expect(parseBookQuery('Metamorphosis by Kafka')).toEqual(
+      expect.objectContaining({ title: 'Metamorphosis', authorHint: 'Kafka', genreHint: '' }),
+    );
+
+    let ranked: { title: string; authorName: string }[] = [];
+    lookupService.lookup('Metamorphosis').subscribe((res) => (ranked = res.candidates));
+
+    httpMock
+      .expectOne((req) => req.url.startsWith('https://openlibrary.org/search.json'))
+      .flush({
+        docs: [
+          {
+            title: "David Kibbe's metamorphosis",
+            author_name: ['David Kibbe'],
+            publisher: ['Atheneum'],
+            first_publish_year: 1987,
+            edition_count: 1,
+            isbn: ['9780689118470'],
+            subject: ['Beauty'],
+          },
+          {
+            title: 'Metamorphosis',
+            author_name: ['Franz Kafka'],
+            publisher: ['Penguin Classics'],
+            first_publish_year: 1915,
+            edition_count: 15,
+            isbn: ['9781979026710'],
+            subject: ['Fiction', 'Classics'],
+          },
+        ],
+      });
+
+    expect(ranked[0].authorName).toBe('Franz Kafka');
+  });
+
+  it('leaves multi-match candidates unchecked and allows clicking option 0 to confirm', () => {
+    const store = TestBed.inject(LibraryStore);
+    const fixture = TestBed.createComponent(BatchAdd);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+    flushInitialSnapshots(store);
+
+    const row = comp.bookRows[0];
+    row.query = 'Metamorphosis by Kafka';
+    comp.triggerBookLookup(row);
+
+    const olReq = httpMock.expectOne((req) => req.url.startsWith('https://openlibrary.org/search.json'));
+    expect(olReq.request.params.get('title')).toBe('Metamorphosis');
+    expect(olReq.request.params.get('author')).toBe('Kafka');
+    olReq.flush({
+      docs: [
+        {
+          title: 'Metamorphosis',
+          author_name: ['Franz Kafka'],
+          publisher: ['Penguin Classics'],
+          first_publish_year: 1915,
+          edition_count: 15,
+          isbn: ['9781979026710'],
+          subject: ['Fiction'],
+        },
+        {
+          title: 'Metamorphosis Annotated',
+          author_name: ['Franz Kafka'],
+          publisher: ['Indie'],
+          first_publish_year: 2020,
+          edition_count: 31,
+          isbn: ['9798537215806'],
+          subject: ['Fiction'],
+        },
+      ],
+    });
+
+    expect(row.selectedCandidateIdx).toBe(-1);
+    expect(row.status).toBe('conflict');
+
+    // Selecting option 0 confirms the match and turns row ready
+    comp.selectCandidate(row, 0);
+    expect(row.selectedCandidateIdx).toBe(0);
+    expect(row.confirmedCandidate).toBe(true);
+    expect(row.status).toBe('ready');
   });
 
   it('never auto-commits on failed fetch and opens Conflict Resolution Modal on Done', () => {
@@ -156,24 +249,76 @@ describe('BookLookupService & BatchAdd', () => {
     r2.publisher = 'Addison-Wesley';
     r2.category = 'Technology';
     r2.publicationYear = 2018;
+    r2.copiesCount = 2;
     comp.onBookFieldChange(r2);
+    expect(r2.shelfLocation).toBe('CS-A5');
     expect(r2.status).toBe('ready');
 
     comp.onDoneClick();
     expect(comp.showConflictModal).toBe(true);
     expect(comp.canCommit).toBe(false);
 
-    // Skip the DB duplicate row -> Save unlocks and only r2 is posted
+    // Skip the DB duplicate row -> Apply & return to list does NOT auto-save
     comp.toggleSkip(r1);
     expect(comp.canCommit).toBe(true);
-    comp.commitReadyRows();
+    comp.applyModalAndReturn();
+    expect(comp.showConflictModal).toBe(false);
+    httpMock.expectNone(`${environment.apiBaseUrl}/books`);
 
+    // Explicit Done commits r2 (book + 2 physical copies)
+    comp.onDoneClick();
     const post = httpMock.expectOne(`${environment.apiBaseUrl}/books`);
     expect(post.request.method).toBe('POST');
     expect(post.request.body.isbn).toBe('9780134757599');
     post.flush({ ...post.request.body, bookId: 99 });
 
-    expect(comp.bannerSuccess).toContain('Saved 1 books record');
+    const copyPosts = httpMock.match(`${environment.apiBaseUrl}/book-copies`);
+    expect(copyPosts.length).toBe(2);
+    expect(copyPosts[0].request.body.accessionNumber).toBe('ACC-1005');
+    expect(copyPosts[1].request.body.accessionNumber).toBe('ACC-1006');
+    expect(copyPosts[0].request.body.shelfLocation).toBe('CS-A5');
+    copyPosts[0].flush({ ...copyPosts[0].request.body, copyId: 201 });
+    copyPosts[1].flush({ ...copyPosts[1].request.body, copyId: 202 });
+
+    expect(comp.bannerSuccess).toContain('Saved 1 book and 2 physical copies');
+  });
+
+  it('supports exact quoted title search, expanded categories, and auto-shelf suggestions', () => {
+    expect(CANONICAL_CATEGORIES.length).toBeGreaterThanOrEqual(20);
+    expect(CANONICAL_CATEGORIES).toContain('Romance');
+    expect(suggestShelfLocation('Romance', ['CS-A1'])).toBe('ROM-A1');
+    expect(suggestShelfLocation('Technology', ['CS-A1'])).toBe('CS-A2');
+
+    const parsed = parseBookQuery('"Precious Stars"');
+    expect(parsed.exactTitle).toBe(true);
+    expect(parsed.title).toBe('Precious Stars');
+
+    let resError: string | undefined;
+    let resCandidates: unknown[] = [];
+    lookupService.lookup('"Precious Stars"').subscribe((res) => {
+      resError = res.error;
+      resCandidates = res.candidates;
+    });
+
+    httpMock
+      .expectOne((req) => req.url.startsWith('https://openlibrary.org/search.json'))
+      .flush({
+        docs: [
+          {
+            title: 'Precious Momts Brightest Star',
+            author_name: ['Samuel J. Butcher'],
+            publisher: ['Golden Books'],
+            first_publish_year: 1993,
+            isbn: ['9780307057020'],
+          },
+        ],
+      });
+    httpMock
+      .expectOne((req) => req.url.startsWith('https://www.googleapis.com/books/v1/volumes'))
+      .flush({ items: [] });
+
+    expect(resCandidates.length).toBe(0);
+    expect(resError).toContain('No exact match found for "Precious Stars"');
   });
 
   it('validates Copies, Members, Loans (+15d default), and Reservations batch tabs', () => {
@@ -262,5 +407,91 @@ describe('BookLookupService & BatchAdd', () => {
     expect(put.request.body.dueDate).toBe('2026-12-30');
     put.flush({ ...loan, dueDate: '2026-12-30' });
     httpMock.expectOne(`${environment.apiBaseUrl}/loans`).flush([{ ...loan, dueDate: '2026-12-30' }]);
+  });
+
+  it('scores category tags cleanly so Southern Gothic and Brief History do not hijack Fiction/Science', () => {
+    expect(
+      mapToCanonicalCategory([
+        'Southern Gothic',
+        'fiction',
+        'fiction classics',
+        'contemporary fiction',
+      ]),
+    ).toBe('Fiction');
+
+    expect(
+      mapToCanonicalCategory([
+        'Cosmologie',
+        'Cosmology',
+        'Universe',
+        'Physics',
+        'Big Bang',
+        'Space and time',
+        'History of science',
+      ]),
+    ).toBe('Science');
+  });
+
+  it('flags different-edition title+author matches as already in catalogue and reuses DB shelf/category', () => {
+    const store = TestBed.inject(LibraryStore);
+    const fixture = TestBed.createComponent(BatchAdd);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${environment.apiBaseUrl}/books`).flush([
+      {
+        bookId: 12,
+        isbn: '978-0061120084',
+        title: 'To Kill a Mockingbird',
+        authorName: 'Harper Lee',
+        publisher: 'Harper Perennial',
+        category: 'Fiction',
+        publicationYear: 1960,
+      },
+    ]);
+    httpMock.expectOne(`${environment.apiBaseUrl}/book-copies`).flush([
+      {
+        copyId: 20,
+        bookId: 12,
+        accessionNumber: 'ACC-1020',
+        shelfLocation: 'FIC-A3',
+        copyStatus: 'AVAILABLE',
+        conditionNotes: '',
+      },
+    ]);
+    httpMock.expectOne(`${environment.apiBaseUrl}/members`).flush(store.members);
+    httpMock.expectOne(`${environment.apiBaseUrl}/loans`).flush(store.loans);
+    httpMock.expectOne(`${environment.apiBaseUrl}/reservations`).flush(store.reservations);
+
+    const row = comp.bookRows[0];
+    row.query = 'To Kill a Mockingbird';
+    comp.onBookQueryBlur(row);
+
+    const olReq = httpMock.expectOne((req) => req.url.startsWith('https://openlibrary.org/search.json'));
+    olReq.flush({
+      docs: [
+        {
+          title: 'To Kill a Mockingbird',
+          author_name: ['Harper Lee'],
+          publisher: ['Grand Central Publishing'],
+          first_publish_year: 1988,
+          edition_count: 50,
+          // Different edition ISBN than DB's 978-0061120084
+          isbn: ['9780446310789'],
+          subject: ['Southern Gothic', 'fiction', 'fiction classics'],
+        },
+      ],
+    });
+
+    expect(row.status).toBe('conflict');
+    expect(row.category).toBe('Fiction');
+    expect(row.shelfLocation).toBe('FIC-A3');
+    expect(row.issues.some((i) => i.includes('Already in catalogue'))).toBe(true);
+    expect(row.issues.some((i) => i.includes('FIC-A3'))).toBe(true);
+    expect(row.issues.some((i) => i.includes('Copies tab'))).toBe(true);
+
+    // Calling blur again with the same query must NOT trigger a duplicate API call
+    comp.onBookQueryBlur(row);
+    httpMock.expectNone((req) => req.url.startsWith('https://openlibrary.org/search.json'));
   });
 });

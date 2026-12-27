@@ -42,7 +42,7 @@
     }
     <span class="batch-tab-hint">
       @if (activeTab === 'books') {
-        Type a title or ISBN — metadata auto-fetches from Open Library &amp; Google Books.
+        Use "Title" for exact match, or Title, Author / Title, genre / ISBN.
       } @else if (activeTab === 'loans') {
         Default loan period is 15 days. Duplicate copies in batch are flagged automatically.
       } @else {
@@ -89,9 +89,10 @@
                     type="text"
                     class="batch-input"
                     [attr.aria-label]="'Book title or ISBN for row ' + (i + 1)"
-                    placeholder="Type book title or ISBN (Enter to fetch)"
+                    placeholder='Title, "Exact Title", "White nights, Dostoevsky", or ISBN'
                     [(ngModel)]="row.query"
                     (ngModelChange)="onBookQueryInput(row)"
+                    (blur)="onBookQueryBlur(row)"
                     (keydown.enter)="triggerBookLookup(row)"
                   />
                   <span class="batch-pill" [attr.data-status]="row.skipped ? 'skipped' : row.status">
@@ -103,7 +104,14 @@
                 </div>
 
                 @if (row.title || row.isbn || row.authorName) {
-                  <div class="batch-preview">
+                  <div
+                    class="batch-preview"
+                    [class.clickable]="row.status === 'conflict' || row.status === 'failed'"
+                    [attr.role]="row.status === 'conflict' || row.status === 'failed' ? 'button' : null"
+                    [attr.tabindex]="row.status === 'conflict' || row.status === 'failed' ? 0 : null"
+                    (click)="(row.status === 'conflict' || row.status === 'failed') && openConflictModal(row.rowId)"
+                    (keydown.enter)="(row.status === 'conflict' || row.status === 'failed') && openConflictModal(row.rowId)"
+                  >
                     @if (row.coverUrl) {
                       <img class="batch-cover" [src]="row.coverUrl" [alt]="row.title" loading="lazy" />
                     }
@@ -121,8 +129,30 @@
                   </div>
                 }
 
+                @if (row.title || row.isbn || row.query.trim()) {
+                  <div class="batch-book-meta">
+                    <label class="batch-inline-field">
+                      Copies
+                      <input type="number" class="batch-input batch-copies-input" min="0" max="50" [(ngModel)]="row.copiesCount" (ngModelChange)="onBookCopiesCountChange(row)" />
+                    </label>
+                    @if (row.copiesCount > 0) {
+                      <label class="batch-inline-field">
+                        Shelf
+                        <input type="text" class="batch-input batch-shelf-input" maxlength="50" placeholder="Auto (e.g. CS-A1)" [(ngModel)]="row.shelfLocation" (ngModelChange)="onBookShelfChange(row)" />
+                      </label>
+                    }
+                  </div>
+                }
+
                 @if (!row.skipped && row.issues.length > 0) {
-                  <p class="batch-issues" role="alert">{{ row.issues.join(' · ') }}</p>
+                  <p
+                    class="batch-issues"
+                    [class.clickable]="row.status === 'conflict' || row.status === 'failed'"
+                    role="alert"
+                    (click)="(row.status === 'conflict' || row.status === 'failed') && openConflictModal(row.rowId)"
+                  >
+                    {{ row.issues.join(' · ') }}
+                  </p>
                 }
               </div>
 
@@ -131,7 +161,7 @@
                   <button type="button" class="batch-mini-btn" (click)="triggerBookLookup(row)">Refetch</button>
                 }
                 @if (row.status === 'conflict' || row.status === 'failed') {
-                  <button type="button" class="batch-mini-btn" (click)="openConflictModal()">Resolve</button>
+                  <button type="button" class="batch-mini-btn" (click)="openConflictModal(row.rowId)">Resolve</button>
                 }
                 <button type="button" class="batch-mini-btn danger" aria-label="Remove row" (click)="removeRow(row.rowId)">×</button>
               </div>
@@ -146,13 +176,13 @@
             <article class="batch-row batch-row-grid" [class.is-skipped]="row.skipped">
               <span class="batch-idx">{{ i + 1 }}</span>
               <div class="batch-fields batch-fields-copy">
-                <select class="batch-input" aria-label="Book" [(ngModel)]="row.bookId" (ngModelChange)="onCopyRowChange(row)">
+                <select class="batch-input" aria-label="Book" [(ngModel)]="row.bookId" (ngModelChange)="onCopyBookChange(row)">
                   @for (b of dbBooks; track b.bookId) {
                     <option [ngValue]="b.bookId">{{ b.title }}</option>
                   }
                 </select>
                 <input type="text" class="batch-input" maxlength="40" placeholder="Accession #" [(ngModel)]="row.accessionNumber" (ngModelChange)="onCopyRowChange(row)" />
-                <input type="text" class="batch-input" maxlength="50" placeholder="Shelf (e.g. CS-A1)" [(ngModel)]="row.shelfLocation" (ngModelChange)="onCopyRowChange(row)" />
+                <input type="text" class="batch-input" maxlength="50" placeholder="Shelf (auto)" [(ngModel)]="row.shelfLocation" (ngModelChange)="onCopyShelfChange(row)" />
                 <select class="batch-input" aria-label="Status" [(ngModel)]="row.copyStatus" (ngModelChange)="onCopyRowChange(row)">
                   @for (s of copyStatusOptions; track s) {
                     <option [value]="s">{{ s }}</option>
@@ -277,7 +307,7 @@
         </div>
 
         <p class="dialog-copy">
-          Nothing has been saved yet. Fix, pick the right match, or skip each flagged row — Save unlocks once every active row is green.
+          Nothing is saved until you click <strong>Done</strong> on the list. Resolve, edit, or skip flagged rows below, then return to the list.
         </p>
 
         @if (bannerError; as err) {
@@ -300,11 +330,19 @@
                 @if (row.candidates.length > 0) {
                   <div class="batch-candidates">
                     @for (c of row.candidates; track $index) {
-                      <label class="batch-candidate" [class.selected]="row.selectedCandidateIdx === $index">
-                        <input type="radio" [name]="'cand-' + row.rowId" [checked]="row.selectedCandidateIdx === $index" (change)="selectCandidate(row, $index)" />
+                      <label class="batch-candidate" [class.selected]="row.selectedCandidateIdx === $index" (click)="selectCandidate(row, $index)">
+                        <input
+                          type="radio"
+                          [name]="'cand-' + row.rowId"
+                          [checked]="row.selectedCandidateIdx === $index"
+                          (click)="$event.stopPropagation(); selectCandidate(row, $index)"
+                        />
                         <span>
                           <strong>{{ c.title }}</strong> — {{ c.authorName || 'Unknown author' }} ({{ c.publicationYear ?? 'n/a' }}, {{ c.publisher || 'n/a' }}, ISBN: {{ c.isbn || 'missing' }})
                           <em>[{{ c.source === 'openlibrary' ? 'Open Library' : 'Google Books' }}]</em>
+                          @if (row.selectedCandidateIdx === $index) {
+                            <strong class="batch-picked">✓ Selected</strong>
+                          }
                         </span>
                       </label>
                     }
@@ -331,6 +369,10 @@
                   </label>
                   <label>Publication year<input type="number" min="1000" max="2100" [(ngModel)]="row.publicationYear" (ngModelChange)="onBookFieldChange(row)" /></label>
                 </div>
+                <div class="form-row">
+                  <label>Copies to create (0–50)<input type="number" min="0" max="50" [(ngModel)]="row.copiesCount" (ngModelChange)="onBookCopiesCountChange(row)" /></label>
+                  <label>Shelf location (auto, editable)<input type="text" maxlength="50" [disabled]="row.copiesCount <= 0" [(ngModel)]="row.shelfLocation" (ngModelChange)="onBookShelfChange(row)" /></label>
+                </div>
               </div>
             }
           } @else if (activeTab === 'copies') {
@@ -346,7 +388,7 @@
                   <label>Accession #<input type="text" maxlength="40" [(ngModel)]="row.accessionNumber" (ngModelChange)="onCopyRowChange(row)" /></label>
                 </div>
                 <div class="form-row">
-                  <label>Shelf<input type="text" maxlength="50" [(ngModel)]="row.shelfLocation" (ngModelChange)="onCopyRowChange(row)" /></label>
+                  <label>Shelf<input type="text" maxlength="50" [(ngModel)]="row.shelfLocation" (ngModelChange)="onCopyShelfChange(row)" /></label>
                   <label>Status<select [(ngModel)]="row.copyStatus" (ngModelChange)="onCopyRowChange(row)">@for (s of copyStatusOptions; track s) { <option [value]="s">{{ s }}</option> }</select></label>
                 </div>
               </div>
@@ -409,9 +451,9 @@
         </div>
 
         <div class="form-actions">
-          <button type="button" class="cancel-button" [disabled]="saving" (click)="closeConflictModal()">Back to list</button>
-          <button type="button" class="save-button" [disabled]="saving || !canCommit" (click)="commitReadyRows()">
-            {{ saving ? 'Saving…' : 'Save ' + readyCount + ' record' + (readyCount === 1 ? '' : 's') }}
+          <button type="button" class="cancel-button" [disabled]="saving" (click)="closeConflictModal()">Close</button>
+          <button type="button" class="save-button" [disabled]="saving" (click)="applyModalAndReturn()">
+            Apply &amp; return to list
           </button>
         </div>
       </section>

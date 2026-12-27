@@ -174,7 +174,25 @@
 .batch-mini-btn:hover { border-color: #fff; color: #fff; }
 .batch-mini-btn.danger:hover { border-color: #f0a890; color: #ffd0bf; }
 
-.batch-modal { width: min(860px, 100%); }
+.batch-preview.clickable,
+.batch-issues.clickable {
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 2px 4px;
+  margin-left: -4px;
+  transition: background 140ms ease;
+}
+.batch-preview.clickable:hover,
+.batch-issues.clickable:hover {
+  background: rgba(152, 222, 209, 0.12);
+}
+
+.batch-book-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 2px; }
+.batch-inline-field { display: inline-flex; align-items: center; gap: 6px; color: var(--ws-text-muted); font-size: 11.5px; font-weight: 600; }
+.batch-copies-input { width: 64px !important; height: 26px !important; padding: 0 6px !important; }
+.batch-shelf-input { width: 120px !important; height: 26px !important; padding: 0 7px !important; }
+
+.batch-modal { width: min(860px, 100%); max-height: calc(100svh - 40px); }
 .batch-modal-list { display: grid; gap: 12px; margin-top: 12px; max-height: 55svh; overflow-y: auto; padding-right: 4px; }
 
 .batch-conflict-card {
@@ -202,3 +220,4 @@
 
 .batch-candidate.selected { border-color: var(--ws-accent-bright); background: rgba(34, 94, 83, 0.25); }
 .batch-candidate input { width: auto !important; height: auto !important; margin: 3px 0 0 !important; }
+.batch-picked { color: var(--ws-accent-bright); margin-left: 6px; font-size: 11px; }

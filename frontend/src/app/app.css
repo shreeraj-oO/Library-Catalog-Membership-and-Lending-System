@@ -80,6 +80,11 @@
   transform-origin: 50% 50%;
 }
 
+/* Lift main stacking context above bottom .page-nav whenever a modal overlay is open */
+.archive-main:has(.form-overlay) {
+  z-index: 40;
+}
+
 .home-experience {
   color: var(--parchment-ink);
 }

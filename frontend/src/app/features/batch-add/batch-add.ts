@@ -28,6 +28,8 @@ import {
   BookLookupService,
   CANONICAL_CATEGORIES,
   normalizeIsbn,
+  normalizeTitleForMatch,
+  suggestShelfLocation,
   toBookPayload,
   validateBookFields,
 } from '../../core/services/book-lookup.service';
@@ -42,6 +44,7 @@ export type RowStatus = 'idle' | 'fetching' | 'ready' | 'conflict' | 'failed';
 export interface BatchBookRow {
   rowId: number;
   query: string;
+  lastFetchedQuery: string;
   requestId: number;
   status: RowStatus;
   issues: string[];
@@ -58,6 +61,9 @@ export interface BatchBookRow {
   coverUrl: string | null;
   source: BookCandidate['source'];
   manualTouched: boolean;
+  copiesCount: number;
+  shelfLocation: string;
+  shelfManuallyEdited: boolean;
 }
 
 export interface BatchCopyRow {
@@ -69,6 +75,7 @@ export interface BatchCopyRow {
   bookId: number;
   accessionNumber: string;
   shelfLocation: string;
+  shelfManuallyEdited: boolean;
   copyStatus: Exclude<CopyStatus, 'ISSUED'>;
   conditionNotes: string;
 }
@@ -120,7 +127,7 @@ interface LookupJob {
 }
 
 export const DEFAULT_LOAN_DAYS = 15;
-const DEBOUNCE_MS = 600;
+const DEBOUNCE_MS = 1200;
 const MAX_CONCURRENT_LOOKUPS = 3;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -316,58 +323,67 @@ export class BatchAdd implements OnInit {
   }
 
   get flaggedBookRows(): BatchBookRow[] {
+    if (this.modalRowIds.size > 0) {
+      return this.bookRows.filter((r) => this.isBookRowActive(r) && this.modalRowIds.has(r.rowId));
+    }
     return this.bookRows.filter(
-      (r) =>
-        this.isBookRowActive(r) &&
-        (this.modalRowIds.has(r.rowId) ||
-          (!r.skipped && (r.status === 'conflict' || r.status === 'failed'))),
+      (r) => this.isBookRowActive(r) && !r.skipped && (r.status === 'conflict' || r.status === 'failed'),
     );
   }
 
   get flaggedCopyRows(): BatchCopyRow[] {
+    if (this.modalRowIds.size > 0) {
+      return this.copyRows.filter((r) => r.touched && this.modalRowIds.has(r.rowId));
+    }
     return this.copyRows.filter(
-      (r) =>
-        r.touched &&
-        (this.modalRowIds.has(r.rowId) ||
-          (!r.skipped && (r.status === 'conflict' || r.status === 'failed'))),
+      (r) => r.touched && !r.skipped && (r.status === 'conflict' || r.status === 'failed'),
     );
   }
 
   get flaggedMemberRows(): BatchMemberRow[] {
+    if (this.modalRowIds.size > 0) {
+      return this.memberRows.filter((r) => r.touched && this.modalRowIds.has(r.rowId));
+    }
     return this.memberRows.filter(
-      (r) =>
-        r.touched &&
-        (this.modalRowIds.has(r.rowId) ||
-          (!r.skipped && (r.status === 'conflict' || r.status === 'failed'))),
+      (r) => r.touched && !r.skipped && (r.status === 'conflict' || r.status === 'failed'),
     );
   }
 
   get flaggedLoanRows(): BatchLoanRow[] {
+    if (this.modalRowIds.size > 0) {
+      return this.loanRows.filter((r) => r.touched && this.modalRowIds.has(r.rowId));
+    }
     return this.loanRows.filter(
-      (r) =>
-        r.touched &&
-        (this.modalRowIds.has(r.rowId) ||
-          (!r.skipped && (r.status === 'conflict' || r.status === 'failed'))),
+      (r) => r.touched && !r.skipped && (r.status === 'conflict' || r.status === 'failed'),
     );
   }
 
   get flaggedReservationRows(): BatchReservationRow[] {
+    if (this.modalRowIds.size > 0) {
+      return this.reservationRows.filter((r) => r.touched && this.modalRowIds.has(r.rowId));
+    }
     return this.reservationRows.filter(
-      (r) =>
-        r.touched &&
-        (this.modalRowIds.has(r.rowId) ||
-          (!r.skipped && (r.status === 'conflict' || r.status === 'failed'))),
+      (r) => r.touched && !r.skipped && (r.status === 'conflict' || r.status === 'failed'),
     );
   }
 
-  openConflictModal(): void {
-    this.modalRowIds = new Set(
-      this.getActiveRowsWithId()
-        .filter((r) => !r.skipped && (r.status === 'conflict' || r.status === 'failed'))
-        .map((r) => r.rowId),
-    );
+  openConflictModal(focusRowId?: number): void {
+    if (focusRowId !== undefined) {
+      this.modalRowIds = new Set([focusRowId]);
+    } else {
+      this.modalRowIds = new Set(
+        this.getActiveRowsWithId()
+          .filter((r) => !r.skipped && (r.status === 'conflict' || r.status === 'failed'))
+          .map((r) => r.rowId),
+      );
+    }
     this.showConflictModal = true;
     this.cdr.markForCheck();
+  }
+
+  applyModalAndReturn(): void {
+    this.revalidateActiveTab();
+    this.closeConflictModal();
   }
 
   closeConflictModal(): void {
@@ -453,6 +469,7 @@ export class BatchAdd implements OnInit {
     return {
       rowId: this.nextRowId++,
       query: '',
+      lastFetchedQuery: '',
       requestId: 0,
       status: 'idle',
       issues: [],
@@ -469,19 +486,24 @@ export class BatchAdd implements OnInit {
       coverUrl: null,
       source: 'manual',
       manualTouched: false,
+      copiesCount: 1,
+      shelfLocation: '',
+      shelfManuallyEdited: false,
     };
   }
 
   private newCopyRow(): BatchCopyRow {
+    const defaultBookId = this.dbBooks[0]?.bookId ?? 0;
     return {
       rowId: this.nextRowId++,
       touched: false,
       status: 'idle',
       issues: [],
       skipped: false,
-      bookId: this.dbBooks[0]?.bookId ?? 0,
+      bookId: defaultBookId,
       accessionNumber: this.nextAccessionNumber(),
-      shelfLocation: '',
+      shelfLocation: this.autoShelfForBook(defaultBookId),
+      shelfManuallyEdited: false,
       copyStatus: 'AVAILABLE',
       conditionNotes: '',
     };
@@ -540,6 +562,9 @@ export class BatchAdd implements OnInit {
       if (!r.touched) {
         if (!r.bookId && this.dbBooks[0]?.bookId) r.bookId = this.dbBooks[0].bookId;
         r.accessionNumber = this.nextAccessionNumber(r.rowId);
+        if (!r.shelfManuallyEdited && !r.shelfLocation.trim()) {
+          r.shelfLocation = this.autoShelfForBook(r.bookId);
+        }
       }
     }
     for (const r of this.memberRows) {
@@ -704,6 +729,7 @@ export class BatchAdd implements OnInit {
 
     if (!row.query.trim()) {
       row.requestId++;
+      row.lastFetchedQuery = '';
       row.status = 'idle';
       row.issues = [];
       row.candidates = [];
@@ -716,9 +742,17 @@ export class BatchAdd implements OnInit {
 
     const timer = setTimeout(() => {
       this.debounceTimers.delete(row.rowId);
-      this.triggerBookLookup(row);
+      if (row.query.trim() && row.query.trim() !== row.lastFetchedQuery) {
+        this.triggerBookLookup(row);
+      }
     }, DEBOUNCE_MS);
     this.debounceTimers.set(row.rowId, timer);
+  }
+
+  onBookQueryBlur(row: BatchBookRow): void {
+    const query = row.query.trim();
+    if (!query || query === row.lastFetchedQuery || row.status === 'fetching') return;
+    this.triggerBookLookup(row);
   }
 
   triggerBookLookup(row: BatchBookRow): void {
@@ -732,6 +766,7 @@ export class BatchAdd implements OnInit {
     if (!query) return;
 
     row.skipped = false;
+    row.lastFetchedQuery = query;
     row.requestId++;
     row.status = 'fetching';
     row.issues = [];
@@ -764,10 +799,15 @@ export class BatchAdd implements OnInit {
       return;
     }
 
-    row.selectedCandidateIdx = 0;
     this.copyCandidateIntoRow(row, result.candidates[0]);
-    // Single match is auto-confirmed; 2+ matches stay ambiguous until user picks/confirms
-    row.confirmedCandidate = result.candidates.length === 1;
+    if (result.candidates.length === 1) {
+      // Single clear match is auto-selected; 2+ matches stay unchecked until user picks one
+      row.selectedCandidateIdx = 0;
+      row.confirmedCandidate = true;
+    } else {
+      row.selectedCandidateIdx = -1;
+      row.confirmedCandidate = false;
+    }
     row.status = 'ready'; // Re-evaluated immediately below
     this.revalidateBookRows();
     this.cdr.markForCheck();
@@ -778,22 +818,78 @@ export class BatchAdd implements OnInit {
     if (!candidate) return;
     row.selectedCandidateIdx = idx;
     row.confirmedCandidate = true;
+    row.manualTouched = true;
     row.skipped = false;
     this.copyCandidateIntoRow(row, candidate);
     this.revalidateBookRows();
     this.cdr.markForCheck();
   }
 
-  onBookFieldChange(row: BatchBookRow): void {
-    row.manualTouched = true;
-    row.confirmedCandidate = true;
-    row.source = 'manual';
-    row.skipped = false;
-    if (this.bookRows[this.bookRows.length - 1]?.rowId === row.rowId) {
-      this.bookRows.push(this.newBookRow());
+  private autoShelfForCategory(category: string, excludeRowId?: number): string {
+    const existingShelves = [
+      ...this.dbCopies.map((c) => c.shelfLocation),
+      ...this.bookRows
+        .filter((r) => r.rowId !== excludeRowId && r.shelfLocation.trim())
+        .map((r) => r.shelfLocation),
+      ...this.copyRows.filter((r) => r.shelfLocation.trim()).map((r) => r.shelfLocation),
+    ];
+    return suggestShelfLocation(category, existingShelves, false);
+  }
+
+  private autoShelfForBook(bookId: number): string {
+    const book = this.dbBooks.find((b) => b.bookId === Number(bookId));
+    const bookShelves = this.dbCopies
+      .filter((c) => c.bookId === Number(bookId))
+      .map((c) => c.shelfLocation);
+    if (bookShelves.length > 0) {
+      return bookShelves[0];
     }
-    this.revalidateBookRows();
-    this.cdr.markForCheck();
+    return suggestShelfLocation(
+      book?.category ?? '',
+      this.dbCopies.map((c) => c.shelfLocation),
+      false,
+    );
+  }
+
+  private authorMatches(a: string, b: string): boolean {
+    const na = a.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
+    const nb = b.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
+    if (!na || !nb) return false;
+    if (na.includes(nb) || nb.includes(na)) return true;
+    // Match surname (last word >= 3 chars) so "Kafka" / "Franz Kafka" / "Kafka, Franz" match
+    const tokensA = na.split(/\s+/).filter((t) => t.length >= 3);
+    const tokensB = new Set(nb.split(/\s+/).filter((t) => t.length >= 3));
+    return tokensA.some((t) => tokensB.has(t));
+  }
+
+  private findMatchingDbBook(isbn: string, title: string, authorName: string): {
+    book: Book;
+    reason: 'isbn' | 'title-author' | 'title';
+    shelf: string | null;
+  } | null {
+    const normIsbn = normalizeIsbn(isbn);
+    const normTitle = normalizeTitleForMatch(title);
+
+    const shelfFor = (bookId?: number): string | null => {
+      if (bookId === undefined) return null;
+      return this.dbCopies.find((c) => c.bookId === bookId)?.shelfLocation ?? null;
+    };
+
+    if (normIsbn) {
+      const byIsbn = this.dbBooks.find((b) => normalizeIsbn(b.isbn) === normIsbn);
+      if (byIsbn) return { book: byIsbn, reason: 'isbn', shelf: shelfFor(byIsbn.bookId) };
+    }
+    if (normTitle) {
+      const titleMatches = this.dbBooks.filter((b) => normalizeTitleForMatch(b.title) === normTitle);
+      if (titleMatches.length > 0) {
+        const byAuthor = titleMatches.find((b) => this.authorMatches(b.authorName, authorName));
+        if (byAuthor) {
+          return { book: byAuthor, reason: 'title-author', shelf: shelfFor(byAuthor.bookId) };
+        }
+        return { book: titleMatches[0], reason: 'title', shelf: shelfFor(titleMatches[0].bookId) };
+      }
+    }
+    return null;
   }
 
   private copyCandidateIntoRow(row: BatchBookRow, c: BookCandidate): void {
@@ -805,6 +901,49 @@ export class BatchAdd implements OnInit {
     row.publicationYear = c.publicationYear;
     row.coverUrl = c.coverUrl ?? null;
     row.source = c.source;
+
+    // If book already exists in DB (same ISBN or title+author), inherit its real DB category & shelf!
+    const existing = this.findMatchingDbBook(c.isbn, c.title, c.authorName);
+    if (existing && existing.reason !== 'title') {
+      row.category = existing.book.category;
+      if (!row.shelfManuallyEdited && existing.shelf) {
+        row.shelfLocation = existing.shelf;
+        return;
+      }
+    }
+    if (!row.shelfManuallyEdited) {
+      row.shelfLocation = this.autoShelfForCategory(row.category, row.rowId);
+    }
+  }
+
+  onBookFieldChange(row: BatchBookRow): void {
+    row.manualTouched = true;
+    row.confirmedCandidate = true;
+    row.source = 'manual';
+    row.skipped = false;
+    if (!row.shelfManuallyEdited && row.category) {
+      row.shelfLocation = this.autoShelfForCategory(row.category, row.rowId);
+    }
+    if (this.bookRows[this.bookRows.length - 1]?.rowId === row.rowId) {
+      this.bookRows.push(this.newBookRow());
+    }
+    this.revalidateBookRows();
+    this.cdr.markForCheck();
+  }
+
+  onBookShelfChange(row: BatchBookRow): void {
+    row.shelfManuallyEdited = true;
+    row.manualTouched = true;
+    this.revalidateBookRows();
+    this.cdr.markForCheck();
+  }
+
+  onBookCopiesCountChange(row: BatchBookRow): void {
+    if (row.copiesCount > 0 && !row.shelfLocation.trim()) {
+      row.shelfLocation = this.autoShelfForCategory(row.category, row.rowId);
+    }
+    this.revalidateBookRows();
+    this.cdr.markForCheck();
   }
 
   private clearBookFields(row: BatchBookRow): void {
@@ -830,6 +969,18 @@ export class BatchAdd implements OnInit {
     }
     this.revalidateCopyRows();
     this.cdr.markForCheck();
+  }
+
+  onCopyBookChange(row: BatchCopyRow): void {
+    if (!row.shelfManuallyEdited) {
+      row.shelfLocation = this.autoShelfForBook(row.bookId);
+    }
+    this.onCopyRowChange(row);
+  }
+
+  onCopyShelfChange(row: BatchCopyRow): void {
+    row.shelfManuallyEdited = true;
+    this.onCopyRowChange(row);
   }
 
   onMemberRowChange(row: BatchMemberRow): void {
@@ -914,13 +1065,15 @@ export class BatchAdd implements OnInit {
   }
 
   private revalidateBookRows(): void {
-    const dbIsbns = new Set(this.dbBooks.map((b) => normalizeIsbn(b.isbn)));
     const batchIsbnCounts = new Map<string, number>();
+    const batchTitleCounts = new Map<string, number>();
 
     for (const r of this.bookRows) {
       if (!this.isBookRowActive(r) || r.skipped || r.status === 'fetching') continue;
       const norm = normalizeIsbn(r.isbn);
       if (norm) batchIsbnCounts.set(norm, (batchIsbnCounts.get(norm) ?? 0) + 1);
+      const nt = normalizeTitleForMatch(r.title);
+      if (nt) batchTitleCounts.set(nt, (batchTitleCounts.get(nt) ?? 0) + 1);
     }
 
     for (const r of this.bookRows) {
@@ -944,12 +1097,46 @@ export class BatchAdd implements OnInit {
 
       issues.push(...validateBookFields(r));
 
-      const norm = normalizeIsbn(r.isbn);
-      if (norm && dbIsbns.has(norm)) {
-        issues.push(`ISBN already exists in database: ${r.isbn.trim()}`);
+      const count = Number(r.copiesCount);
+      if (!Number.isInteger(count) || count < 0 || count > 50) {
+        issues.push('Copies must be between 0 and 50');
+      } else if (count > 0 && !r.shelfLocation.trim()) {
+        issues.push('Missing shelf location for new copies');
+      } else if (r.shelfLocation.length > 50) {
+        issues.push('Shelf location exceeds 50 characters');
       }
+
+      // Check existing DB by ISBN, title+author (catches different editions!), or same title
+      const dbMatch = this.findMatchingDbBook(r.isbn, r.title, r.authorName);
+      if (dbMatch) {
+        const shelfNote = dbMatch.shelf ? `, shelf ${dbMatch.shelf}` : '';
+        if (dbMatch.reason === 'isbn') {
+          issues.push(`Already in catalogue (ISBN ${dbMatch.book.isbn}${shelfNote})`);
+        } else if (dbMatch.reason === 'title-author') {
+          issues.push(
+            `Already in catalogue: "${dbMatch.book.title}" by ${dbMatch.book.authorName} (ISBN ${dbMatch.book.isbn}${shelfNote}) — use Copies tab to add more copies`,
+          );
+          if (!r.shelfManuallyEdited && dbMatch.shelf) {
+            r.shelfLocation = dbMatch.shelf;
+          }
+          if (!r.manualTouched) {
+            r.category = dbMatch.book.category;
+          }
+        } else if (!r.confirmedCandidate) {
+          issues.push(
+            `Same title already exists in catalogue (${dbMatch.book.authorName}${shelfNote}) — verify edition/author`,
+          );
+        }
+      }
+
+      const norm = normalizeIsbn(r.isbn);
       if (norm && (batchIsbnCounts.get(norm) ?? 0) > 1) {
         issues.push(`Duplicate ISBN in this batch: ${r.isbn.trim()}`);
+      } else {
+        const nt = normalizeTitleForMatch(r.title);
+        if (nt && (batchTitleCounts.get(nt) ?? 0) > 1) {
+          issues.push(`Duplicate title in this batch: ${r.title.trim()}`);
+        }
       }
 
       r.issues = issues;
@@ -1235,26 +1422,7 @@ export class BatchAdd implements OnInit {
       const targets = this.bookRows.filter(
         (r) => this.isBookRowActive(r) && !r.skipped && r.status === 'ready',
       );
-      this.executeCommit(
-        targets,
-        (r) => this.booksService.create(toBookPayload(r)),
-        (saved) => {
-          this.dbBooks = [...this.dbBooks, ...saved];
-          const savedIds = new Set(targets.map((r) => r.rowId));
-          this.bookRows = this.bookRows.filter((r) => !savedIds.has(r.rowId));
-          if (this.bookRows.length === 0) this.bookRows.push(this.newBookRow());
-        },
-        (failed) => {
-          const failedIds = new Set(failed.map((f) => f.row.rowId));
-          this.bookRows = this.bookRows.filter(
-            (r) => !targets.some((t) => t.rowId === r.rowId) || failedIds.has(r.rowId),
-          );
-          for (const f of failed) {
-            f.row.status = 'failed';
-            f.row.issues = [f.message];
-          }
-        },
-      );
+      this.commitBooksWithCopies(targets);
       return;
     }
 
@@ -1393,6 +1561,137 @@ export class BatchAdd implements OnInit {
         }
       },
     );
+  }
+
+  private commitBooksWithCopies(targets: BatchBookRow[]): void {
+    const requests = targets.map((row) =>
+      this.booksService.create(toBookPayload(row)).pipe(
+        map((item) => ({ ok: true as const, row, item })),
+        catchError((err: Error) =>
+          of({ ok: false as const, row, message: err.message || 'Server rejected this book.' }),
+        ),
+      ),
+    );
+
+    forkJoin(requests)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (results) => {
+          const savedPairs = results.filter(
+            (r): r is { ok: true; row: BatchBookRow; item: Book } => r.ok,
+          );
+          const failedBooks = results
+            .filter((r): r is { ok: false; row: BatchBookRow; message: string } => !r.ok)
+            .map((r) => ({ row: r.row, message: r.message }));
+
+          const createdBooks = savedPairs.map((p) => p.item);
+          if (createdBooks.length > 0) {
+            this.dbBooks = [...this.dbBooks, ...createdBooks];
+          }
+
+          // Reserve unique sequential ACC-xxxx numbers across all copies to create
+          const usedAcc = new Set(this.dbCopies.map((c) => c.accessionNumber.trim()));
+          let maxAcc = 1000;
+          for (const acc of usedAcc) {
+            const m = /(\d+)$/.exec(acc);
+            if (m) maxAcc = Math.max(maxAcc, Number(m[1]));
+          }
+          const allocAcc = (): string => {
+            let candidate = `ACC-${++maxAcc}`;
+            while (usedAcc.has(candidate)) {
+              candidate = `ACC-${++maxAcc}`;
+            }
+            usedAcc.add(candidate);
+            return candidate;
+          };
+
+          const copyRequests: Observable<{ ok: true; item: BookCopy } | { ok: false; message: string }>[] = [];
+          for (const pair of savedPairs) {
+            const count = Math.max(0, Math.min(50, Number(pair.row.copiesCount) || 0));
+            const bookId = pair.item.bookId;
+            if (!bookId || count === 0) continue;
+            const shelf =
+              pair.row.shelfLocation.trim() || this.autoShelfForCategory(pair.item.category);
+            for (let i = 0; i < count; i++) {
+              copyRequests.push(
+                this.bookCopiesService
+                  .create({
+                    bookId,
+                    accessionNumber: allocAcc(),
+                    shelfLocation: shelf,
+                    copyStatus: 'AVAILABLE',
+                    conditionNotes: 'New copy',
+                  })
+                  .pipe(
+                    map((item) => ({ ok: true as const, item })),
+                    catchError((err: Error) =>
+                      of({
+                        ok: false as const,
+                        message: `${pair.item.title}: ${err.message || 'failed to create copy'}`,
+                      }),
+                    ),
+                  ),
+              );
+            }
+          }
+
+          const finish = (copiesSaved: number, copyErrors: string[]) => {
+            this.saving = false;
+            const failedIds = new Set(failedBooks.map((f) => f.row.rowId));
+            this.bookRows = this.bookRows.filter(
+              (r) => !targets.some((t) => t.rowId === r.rowId) || failedIds.has(r.rowId),
+            );
+            if (this.bookRows.length === 0) this.bookRows.push(this.newBookRow());
+
+            for (const f of failedBooks) {
+              f.row.status = 'failed';
+              f.row.issues = [f.message];
+            }
+
+            if (failedBooks.length === 0 && copyErrors.length === 0) {
+              this.showConflictModal = false;
+              this.modalRowIds.clear();
+              const copyNote =
+                copiesSaved > 0 ? ` and ${copiesSaved} physical cop${copiesSaved === 1 ? 'y' : 'ies'}` : '';
+              this.bannerSuccess = `Saved ${createdBooks.length} book${createdBooks.length === 1 ? '' : 's'}${copyNote} to MySQL.`;
+            } else {
+              if (failedBooks.length > 0) {
+                this.modalRowIds = new Set(failedBooks.map((f) => f.row.rowId));
+                this.showConflictModal = true;
+              }
+              const parts: string[] = [];
+              if (createdBooks.length > 0) parts.push(`Saved ${createdBooks.length} book(s) and ${copiesSaved} copy(ies).`);
+              if (failedBooks.length > 0) parts.push(`${failedBooks.length} book(s) failed — review below.`);
+              if (copyErrors.length > 0) parts.push(`Copy errors: ${copyErrors.join('; ')}`);
+              this.bannerError = parts.join(' ');
+            }
+
+            this.seedFreshAutoIdsOnUntouchedRows();
+            this.revalidateAllTabs();
+            this.cdr.markForCheck();
+          };
+
+          if (copyRequests.length === 0) {
+            finish(0, []);
+            return;
+          }
+
+          forkJoin(copyRequests)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (copyRes) => {
+                const newCopies = copyRes
+                  .filter((r): r is { ok: true; item: BookCopy } => r.ok)
+                  .map((r) => r.item);
+                const copyErrs = copyRes
+                  .filter((r): r is { ok: false; message: string } => !r.ok)
+                  .map((r) => r.message);
+                this.dbCopies = [...this.dbCopies, ...newCopies];
+                finish(newCopies.length, copyErrs);
+              },
+            });
+        },
+      });
   }
 
   private executeCommit<TRow extends { rowId: number; status: RowStatus; issues: string[] }, TRes>(
