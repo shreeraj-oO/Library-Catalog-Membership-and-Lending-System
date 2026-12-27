@@ -59,9 +59,9 @@
       >
         {{ !deleteMode ? 'Delete' : selectedIds.size > 0 ? 'Delete (' + selectedIds.size + ')' : 'Cancel' }}
       </button>
-      <button type="button" class="primary-button" (click)="openAdd()">
+      <a class="primary-button" routerLink="/batch-add" [queryParams]="{ tab: kind }">
         {{ addButtonLabel }}
-      </button>
+      </a>
     </div>
   </header>
 
@@ -80,6 +80,16 @@
           <label>
             Condition contains
             <input type="text" [(ngModel)]="conditionQuery" placeholder="e.g. binding, new" />
+          </label>
+          <label>
+            Sort by
+            <select [(ngModel)]="copySort" aria-label="Sort copies">
+              <option value="default">Default order</option>
+              <option value="year-asc">Book year: Oldest first (asc)</option>
+              <option value="year-desc">Book year: Newest first (desc)</option>
+              <option value="copies-asc">Total copies: Fewest first (asc)</option>
+              <option value="copies-desc">Total copies: Most first (desc)</option>
+            </select>
           </label>
         }
         @case ('members') {
@@ -138,6 +148,16 @@
               <option value="OPEN">Not yet returned</option>
             </select>
           </label>
+          <label>
+            Sort by
+            <select [(ngModel)]="loanSort" aria-label="Sort loans">
+              <option value="default">Default order</option>
+              <option value="issue-asc">Issue date: Oldest first (asc)</option>
+              <option value="issue-desc">Issue date: Newest first (desc)</option>
+              <option value="due-asc">Due date: Soonest first (asc)</option>
+              <option value="due-desc">Due date: Latest first (desc)</option>
+            </select>
+          </label>
         }
         @case ('reservations') {
           <label>
@@ -151,6 +171,16 @@
           <label>
             Expires by
             <input type="date" [(ngModel)]="expiresBy" />
+          </label>
+          <label>
+            Sort by
+            <select [(ngModel)]="reservationSort" aria-label="Sort reservations">
+              <option value="default">Default order</option>
+              <option value="reserved-asc">Reserved date: Oldest first (asc)</option>
+              <option value="reserved-desc">Reserved date: Newest first (desc)</option>
+              <option value="expiry-asc">Expiry date: Soonest first (asc)</option>
+              <option value="expiry-desc">Expiry date: Latest first (desc)</option>
+            </select>
           </label>
         }
       }
@@ -218,6 +248,7 @@
           </dl>
           <div class="record-actions">
             @if (kind === 'loans' && row.status !== 'RETURNED') {
+              <button type="button" (click)="openExtend(row.id)">Extend</button>
               <button type="button" (click)="openReturn(row.id)">Return</button>
             }
             <button type="button" (click)="openEdit(row.id)">Edit</button>
@@ -454,6 +485,40 @@
         <div class="form-actions">
           <button type="button" class="cancel-button" (click)="closeReturnModal()">Cancel</button>
           <button type="button" class="save-button" (click)="confirmReturn()">Confirm return</button>
+        </div>
+      </section>
+    </div>
+  }
+
+  <!-- Extend Loan Modal (uses existing PUT /api/loans/{id}; no schema changes) -->
+  @if (showExtendModal && extendingLoan; as loan) {
+    <div class="form-overlay" (click)="onOverlayClick($event, 'extend')">
+      <section class="book-form confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="extend-title">
+        <div class="form-heading">
+          <div>
+            <p class="workspace-kicker">Circulation</p>
+            <h2 id="extend-title">Extend {{ loan.loanNumber }}</h2>
+          </div>
+          <button type="button" class="close-button" aria-label="Close extend dialog" (click)="closeExtendModal()">×</button>
+        </div>
+        <p class="dialog-copy">
+          Extending <em>{{ bookTitleForCopy(loan.copyId) }}</em> ({{ copyName(loan.copyId) }}) for {{ memberName(loan.memberId) }}.
+          Current due date: <strong>{{ loan.dueDate }}</strong>.
+        </p>
+        <div style="display: flex; gap: 8px; margin-top: 12px;">
+          <button type="button" class="filter-toggle-button" (click)="applyExtendPreset(7)">+7 days</button>
+          <button type="button" class="filter-toggle-button" (click)="applyExtendPreset(15)">+15 days</button>
+        </div>
+        <label>
+          New due date
+          <input type="date" [(ngModel)]="extendDateInput" [min]="loan.dueDate" required />
+        </label>
+        @if (formError) {
+          <p class="form-error" role="alert">{{ formError }}</p>
+        }
+        <div class="form-actions">
+          <button type="button" class="cancel-button" (click)="closeExtendModal()">Cancel</button>
+          <button type="button" class="save-button" (click)="confirmExtend()">Save extension</button>
         </div>
       </section>
     </div>

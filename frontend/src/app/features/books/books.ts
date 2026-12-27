@@ -15,6 +15,7 @@ import { Book, BookCopy } from '../../core/models/library.models';
 import { RingTransitionService } from '../../core/ring-transition.service';
 import { BooksService } from '../../core/services/books.service';
 import { BookCopiesService } from '../../core/services/book-copies.service';
+import { CANONICAL_CATEGORIES } from '../../core/services/book-lookup.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChangeDetectorRef } from '@angular/core';
 import { catchError, forkJoin, map, of } from 'rxjs';
@@ -45,6 +46,7 @@ export class Books implements OnInit {
   selectedPublisher = 'All';
   yearFrom: number | null = null;
   yearTo: number | null = null;
+  sortBy: 'default' | 'year-asc' | 'year-desc' | 'copies-asc' | 'copies-desc' = 'default';
   showFilters = false;
 
   // Bulk delete selection mode (no per-row Remove button)
@@ -184,11 +186,7 @@ export class Books implements OnInit {
     this.cachedCategories = [
       'All',
       ...new Set([
-        'Technology',
-        'Fiction',
-        'Science',
-        'History',
-        'Education',
+        ...CANONICAL_CATEGORIES,
         ...this.books.map((book) => book.category),
       ]),
     ];
@@ -222,6 +220,7 @@ export class Books implements OnInit {
     if (this.selectedPublisher !== 'All') count++;
     if (this.yearFrom !== null && String(this.yearFrom) !== '') count++;
     if (this.yearTo !== null && String(this.yearTo) !== '') count++;
+    if (this.sortBy !== 'default') count++;
     return count;
   }
 
@@ -231,7 +230,7 @@ export class Books implements OnInit {
       this.yearFrom !== null && String(this.yearFrom) !== '' ? Number(this.yearFrom) : null;
     const to = this.yearTo !== null && String(this.yearTo) !== '' ? Number(this.yearTo) : null;
 
-    return this.books.filter((book) => {
+    const list = this.books.filter((book) => {
       if (
         search &&
         ![book.title, book.authorName, book.isbn, book.publisher].some((value) =>
@@ -246,6 +245,19 @@ export class Books implements OnInit {
       if (from !== null && book.publicationYear < from) return false;
       if (to !== null && book.publicationYear > to) return false;
       return true;
+    });
+
+    if (this.sortBy === 'default') return list;
+
+    return [...list].sort((a, b) => {
+      let diff = 0;
+      if (this.sortBy === 'year-asc') diff = a.publicationYear - b.publicationYear;
+      else if (this.sortBy === 'year-desc') diff = b.publicationYear - a.publicationYear;
+      else if (this.sortBy === 'copies-asc')
+        diff = this.copyCounts(a.bookId).total - this.copyCounts(b.bookId).total;
+      else if (this.sortBy === 'copies-desc')
+        diff = this.copyCounts(b.bookId).total - this.copyCounts(a.bookId).total;
+      return diff !== 0 ? diff : a.title.localeCompare(b.title);
     });
   }
 
@@ -366,6 +378,7 @@ export class Books implements OnInit {
     this.selectedPublisher = 'All';
     this.yearFrom = null;
     this.yearTo = null;
+    this.sortBy = 'default';
   }
 
   private emptyBook(): Book {

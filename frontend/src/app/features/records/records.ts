@@ -41,6 +41,8 @@ interface RecordRow {
   fields: { label: string; value: string }[];
   shelfLocation?: string;
   conditionNotes?: string | null;
+  publicationYear?: number;
+  bookCopyCount?: number;
   joinDate?: string;
   issueDate?: string;
   dueDate?: string;
@@ -50,6 +52,7 @@ interface RecordRow {
 }
 
 const MS_PER_DAY = 86_400_000;
+const DEFAULT_LOAN_DAYS = 15;
 
 const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
@@ -121,13 +124,13 @@ export class Records implements OnInit {
   get addButtonLabel(): string {
     switch (this.kind) {
       case 'copies':
-        return '+ Add copy';
+        return '+ Add copies';
       case 'members':
-        return '+ Add member';
+        return '+ Add members';
       case 'loans':
-        return '+ Issue loan';
+        return '+ Issue loans';
       case 'reservations':
-        return '+ Reserve';
+        return '+ Add reservations';
     }
   }
 
@@ -138,6 +141,7 @@ export class Records implements OnInit {
   // Granular filters
   shelfFilter = 'All';
   conditionQuery = '';
+  copySort: 'default' | 'year-asc' | 'year-desc' | 'copies-asc' | 'copies-desc' = 'default';
   joinExactDate = '';
   joinFrom = '';
   joinTo = '';
@@ -149,9 +153,12 @@ export class Records implements OnInit {
   returnedFrom = '';
   returnedTo = '';
   returnState: 'All' | 'RETURNED' | 'OPEN' = 'All';
+  loanSort: 'default' | 'issue-asc' | 'issue-desc' | 'due-asc' | 'due-desc' = 'default';
   reservedFrom = '';
   reservedTo = '';
   expiresBy = '';
+  reservationSort: 'default' | 'reserved-asc' | 'reserved-desc' | 'expiry-asc' | 'expiry-desc' =
+    'default';
 
   // Bulk multi-select delete (no per-row Remove button)
   deleteMode = false;
@@ -167,6 +174,9 @@ export class Records implements OnInit {
   returningLoan: Loan | null = null;
   returnDateInput = todayIso();
   returnDamaged = false;
+  showExtendModal = false;
+  extendingLoan: Loan | null = null;
+  extendDateInput = todayIso();
 
   private readonly dataVersion = signal(0);
   private readonly apiBooks = signal<Book[]>([]);
@@ -338,6 +348,8 @@ export class Records implements OnInit {
       this.noticeMessage = null;
     } else if (this.confirmBulkDelete) {
       this.confirmBulkDelete = false;
+    } else if (this.showExtendModal) {
+      this.closeExtendModal();
     } else if (this.showReturnModal) {
       this.closeReturnModal();
     } else if (this.showForm) {
@@ -398,14 +410,20 @@ export class Records implements OnInit {
     );
   }
 
+  extensionDays(loan: Loan): number {
+    return Math.max(0, daysBetween(loan.issueDate, loan.dueDate) - DEFAULT_LOAN_DAYS);
+  }
+
   private loanDurationLabel(loan: Loan): string {
+    const ext = this.extensionDays(loan);
+    const extTag = ext > 0 ? ` · Extended (+${ext}d)` : '';
     if (loan.loanStatus === 'RETURNED' && loan.returnDate) {
-      return `Returned in ${daysBetween(loan.issueDate, loan.returnDate)}d`;
+      return `Returned in ${daysBetween(loan.issueDate, loan.returnDate)}d${extTag}`;
     }
     const today = todayIso();
     const held = daysBetween(loan.issueDate, today);
     const overdue = Math.round((parseUtcDay(today) - parseUtcDay(loan.dueDate)) / MS_PER_DAY);
-    return overdue > 0 ? `${held}d held · ${overdue}d overdue` : `${held}d held`;
+    return overdue > 0 ? `${held}d held · ${overdue}d overdue${extTag}` : `${held}d held${extTag}`;
   }
 
   private refreshRowsIfNeeded(): void {
@@ -415,7 +433,15 @@ export class Records implements OnInit {
     this.lastRowsKey = key;
 
     switch (kind) {
-      case 'copies':
+      case 'copies': {
+        const copyCountsByBook = new Map<number, number>();
+        for (const c of this.apiCopies()) {
+          copyCountsByBook.set(c.bookId, (copyCountsByBook.get(c.bookId) ?? 0) + 1);
+        }
+        const yearByBook = new Map<number, number>();
+        for (const b of this.apiBooks()) {
+          if (b.bookId !== undefined) yearByBook.set(b.bookId, b.publicationYear);
+        }
         this.cachedRows = this.apiCopies().map((copy) => {
           const activeLoan =
             copy.copyId !== undefined ? this.activeLoanForCopy(copy.copyId) : undefined;
@@ -427,6 +453,8 @@ export class Records implements OnInit {
             status: copy.copyStatus,
             shelfLocation: copy.shelfLocation,
             conditionNotes: copy.conditionNotes,
+            publicationYear: yearByBook.get(copy.bookId),
+            bookCopyCount: copyCountsByBook.get(copy.bookId) ?? 0,
             fields: [
               { label: 'Shelf', value: copy.shelfLocation },
               { label: 'Condition', value: copy.conditionNotes || '—' },
@@ -440,6 +468,7 @@ export class Records implements OnInit {
           };
         });
         break;
+      }
       case 'members':
         this.cachedRows = this.apiMembers().map((member) => {
           const loans = this.apiLoans().filter(
@@ -559,7 +588,11 @@ export class Records implements OnInit {
   get activeFilterCount(): number {
     switch (this.kind) {
       case 'copies':
-        return (this.shelfFilter !== 'All' ? 1 : 0) + (this.conditionQuery.trim() ? 1 : 0);
+        return (
+          (this.shelfFilter !== 'All' ? 1 : 0) +
+          (this.conditionQuery.trim() ? 1 : 0) +
+          (this.copySort !== 'default' ? 1 : 0)
+        );
       case 'members':
         return (
           (this.joinExactDate ? 1 : 0) +
@@ -575,18 +608,22 @@ export class Records implements OnInit {
           (this.dueBy ? 1 : 0) +
           (this.returnedFrom ? 1 : 0) +
           (this.returnedTo ? 1 : 0) +
-          (this.returnState !== 'All' ? 1 : 0)
+          (this.returnState !== 'All' ? 1 : 0) +
+          (this.loanSort !== 'default' ? 1 : 0)
         );
       case 'reservations':
         return (
-          (this.reservedFrom ? 1 : 0) + (this.reservedTo ? 1 : 0) + (this.expiresBy ? 1 : 0)
+          (this.reservedFrom ? 1 : 0) +
+          (this.reservedTo ? 1 : 0) +
+          (this.expiresBy ? 1 : 0) +
+          (this.reservationSort !== 'default' ? 1 : 0)
         );
     }
   }
 
   get filteredRows(): RecordRow[] {
     const query = this.search.trim().toLowerCase();
-    return this.rows.filter((row) => {
+    const list = this.rows.filter((row) => {
       if (this.status !== 'All' && row.status !== this.status) return false;
       if (
         query &&
@@ -643,6 +680,51 @@ export class Records implements OnInit {
         }
       }
     });
+
+    if (this.kind === 'copies' && this.copySort !== 'default') {
+      return [...list].sort((a, b) => {
+        let diff = 0;
+        if (this.copySort === 'year-asc') {
+          diff = (a.publicationYear ?? 0) - (b.publicationYear ?? 0);
+        } else if (this.copySort === 'year-desc') {
+          diff = (b.publicationYear ?? 0) - (a.publicationYear ?? 0);
+        } else if (this.copySort === 'copies-asc') {
+          diff = (a.bookCopyCount ?? 0) - (b.bookCopyCount ?? 0);
+        } else if (this.copySort === 'copies-desc') {
+          diff = (b.bookCopyCount ?? 0) - (a.bookCopyCount ?? 0);
+        }
+        return diff !== 0 ? diff : a.title.localeCompare(b.title);
+      });
+    }
+
+    if (this.kind === 'loans' && this.loanSort !== 'default') {
+      return [...list].sort((a, b) => {
+        const cmpDate = (x?: string, y?: string) => (x ?? '').localeCompare(y ?? '');
+        let diff = 0;
+        if (this.loanSort === 'issue-asc') diff = cmpDate(a.issueDate, b.issueDate);
+        else if (this.loanSort === 'issue-desc') diff = cmpDate(b.issueDate, a.issueDate);
+        else if (this.loanSort === 'due-asc') diff = cmpDate(a.dueDate, b.dueDate);
+        else if (this.loanSort === 'due-desc') diff = cmpDate(b.dueDate, a.dueDate);
+        return diff !== 0 ? diff : a.title.localeCompare(b.title);
+      });
+    }
+
+    if (this.kind === 'reservations' && this.reservationSort !== 'default') {
+      return [...list].sort((a, b) => {
+        const cmpDate = (x?: string, y?: string) => (x ?? '').localeCompare(y ?? '');
+        let diff = 0;
+        if (this.reservationSort === 'reserved-asc')
+          diff = cmpDate(a.reservationDate, b.reservationDate);
+        else if (this.reservationSort === 'reserved-desc')
+          diff = cmpDate(b.reservationDate, a.reservationDate);
+        else if (this.reservationSort === 'expiry-asc') diff = cmpDate(a.expiryDate, b.expiryDate);
+        else if (this.reservationSort === 'expiry-desc')
+          diff = cmpDate(b.expiryDate, a.expiryDate);
+        return diff !== 0 ? diff : a.title.localeCompare(b.title);
+      });
+    }
+
+    return list;
   }
 
   // --- Bulk multi-select delete ---
@@ -988,16 +1070,79 @@ export class Records implements OnInit {
     this.formError = null;
   }
 
+  openExtend(loanId: number): void {
+    const found = this.apiLoans().find((loan) => loan.loanId === loanId);
+    if (!found || found.loanStatus === 'RETURNED') return;
+
+    this.extendingLoan = { ...found };
+    this.extendDateInput = addDaysIso(found.dueDate, 7);
+    this.formError = null;
+    this.showExtendModal = true;
+  }
+
+  applyExtendPreset(days: number): void {
+    if (!this.extendingLoan) return;
+    this.extendDateInput = addDaysIso(this.extendingLoan.dueDate, days);
+    this.formError = null;
+  }
+
+  confirmExtend(): void {
+    if (!this.extendingLoan?.loanId) return;
+    if (!this.extendDateInput) {
+      this.formError = 'Please choose a new due date.';
+      this.cdr.markForCheck();
+      return;
+    }
+    if (this.extendDateInput < this.extendingLoan.issueDate) {
+      this.formError = 'Due date cannot be before issue date.';
+      this.cdr.markForCheck();
+      return;
+    }
+    if (this.extendDateInput <= this.extendingLoan.dueDate) {
+      this.formError = 'New due date must be after the current due date.';
+      this.cdr.markForCheck();
+      return;
+    }
+
+    const updatedLoan: Loan = {
+      ...this.extendingLoan,
+      dueDate: this.extendDateInput,
+    };
+
+    this.loansService
+      .update(this.extendingLoan.loanId, updatedLoan)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.closeExtendModal();
+          this.loadLoans();
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.formError = err.message;
+          console.error('Extend loan error:', err);
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  closeExtendModal(): void {
+    this.showExtendModal = false;
+    this.extendingLoan = null;
+    this.formError = null;
+  }
+
   closeForm(): void {
     this.showForm = false;
     this.editingId = null;
     this.formError = null;
   }
 
-  onOverlayClick(event: MouseEvent, kind: 'form' | 'return' | 'confirm' | 'notice'): void {
+  onOverlayClick(event: MouseEvent, kind: 'form' | 'return' | 'extend' | 'confirm' | 'notice'): void {
     if (event.target !== event.currentTarget) return;
     if (kind === 'form') this.closeForm();
     else if (kind === 'return') this.closeReturnModal();
+    else if (kind === 'extend') this.closeExtendModal();
     else if (kind === 'confirm') this.confirmBulkDelete = false;
     else this.noticeMessage = null;
   }
@@ -1007,6 +1152,7 @@ export class Records implements OnInit {
     this.status = 'All';
     this.shelfFilter = 'All';
     this.conditionQuery = '';
+    this.copySort = 'default';
     this.joinExactDate = '';
     this.joinFrom = '';
     this.joinTo = '';
@@ -1018,9 +1164,11 @@ export class Records implements OnInit {
     this.returnedFrom = '';
     this.returnedTo = '';
     this.returnState = 'All';
+    this.loanSort = 'default';
     this.reservedFrom = '';
     this.reservedTo = '';
     this.expiresBy = '';
+    this.reservationSort = 'default';
   }
 
   private nextAccessionNumber(): string {
@@ -1089,7 +1237,7 @@ export class Records implements OnInit {
       copyId: this.availableCopies[0]?.copyId ?? 0,
       memberId: this.activeMembers[0]?.memberId ?? 0,
       issueDate: today,
-      dueDate: addDaysIso(today, 14),
+      dueDate: addDaysIso(today, DEFAULT_LOAN_DAYS),
       returnDate: null,
       loanStatus: 'ACTIVE',
     };

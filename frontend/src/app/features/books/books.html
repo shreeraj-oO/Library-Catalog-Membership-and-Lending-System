@@ -58,7 +58,7 @@
         >
           {{ !deleteMode ? 'Delete' : selectedIds.size > 0 ? 'Delete (' + selectedIds.size + ')' : 'Cancel' }}
         </button>
-        <button class="primary-button" (click)="addBook()">+ Add book</button>
+        <a class="primary-button" routerLink="/batch-add" [queryParams]="{ tab: 'books' }">+ Add books</a>
       </div>
     </header>
 
@@ -79,6 +79,16 @@
         <label>
           Year to
           <input type="number" [(ngModel)]="yearTo" placeholder="e.g. 2020" min="1000" [max]="currentYear" />
+        </label>
+        <label>
+          Sort by
+          <select [(ngModel)]="sortBy" aria-label="Sort books">
+            <option value="default">Default order</option>
+            <option value="year-asc">Year: Oldest first (asc)</option>
+            <option value="year-desc">Year: Newest first (desc)</option>
+            <option value="copies-asc">Copies: Fewest first (asc)</option>
+            <option value="copies-desc">Copies: Most first (desc)</option>
+          </select>
         </label>
         @if (activeFilterCount > 0 || searchTerm) {
           <button type="button" class="clear-filters-button" (click)="resetFilters()">
