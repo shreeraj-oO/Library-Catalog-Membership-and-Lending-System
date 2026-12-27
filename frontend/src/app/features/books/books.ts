@@ -18,16 +18,12 @@ import { BookCopiesService } from '../../core/services/book-copies.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChangeDetectorRef } from '@angular/core';
 import { catchError, forkJoin, map, of } from 'rxjs';
-import {
-  ExportEntityConfig,
-  ExportModal,
-} from '../../shared/components/export-modal';
 import { LibraryExportService } from '../../core/services/library-export.service';
 
 @Component({
   selector: 'app-books',
   standalone: true,
-  imports: [FormsModule, RouterLink, ExportModal],
+  imports: [FormsModule, RouterLink],
   templateUrl: './books.html',
   styleUrl: './books.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,9 +55,6 @@ export class Books implements OnInit {
   confirmBulkDelete = false;
 
   showForm = false;
-  showExportModal = false;
-  loadingExport = false;
-  exportLoadError: string | null = null;
 
   editingBookId: number | null = null;
   formError: string | null = null;
@@ -89,14 +82,14 @@ export class Books implements OnInit {
     }
     this.fetchBooks();
     this.fetchCopies();
+    this.libraryExportService.registerActivePage('books', () => this.filteredBooks);
+    this.destroyRef.onDestroy(() => this.libraryExportService.clearActivePage('books'));
   }
 
   @HostListener('window:keydown', ['$event'])
   onWindowKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
-      if (this.showExportModal) {
-  this.showExportModal = false;
-} else if (this.noticeMessage) {
+      if (this.noticeMessage) {
         this.dismissNotice();
       } else if (this.confirmBulkDelete) {
         this.cancelBulkDelete();
@@ -189,30 +182,6 @@ export class Books implements OnInit {
     }
     return { total, available, issued, maintenance };
   }
-  bookExportConfigs: ExportEntityConfig[] = [];
-
-  openExportModal(): void {
-    this.loadingExport = true;
-    this.exportLoadError = null;
-    this.showExportModal = true;
-
-    this.libraryExportService
-      .loadAllConfigs({ entity: 'books', filteredRows: this.filteredBooks })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (configs) => {
-          this.bookExportConfigs = configs;
-          this.loadingExport = false;
-          this.cdr.markForCheck();
-        },
-        error: (err: Error) => {
-          this.exportLoadError = err.message;
-          this.loadingExport = false;
-          this.cdr.markForCheck();
-        },
-      });
-  }
-
 
   private refreshMetaIfNeeded(): void {
     const key = `${this.booksVersion}:${this.apiBooks.length}`;

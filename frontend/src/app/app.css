@@ -80,6 +80,11 @@
   transform-origin: 50% 50%;
 }
 
+/* Lift main stacking context above bottom .page-nav whenever a modal overlay is open */
+.archive-main:has(.form-overlay) {
+  z-index: 40;
+}
+
 .home-experience {
   color: var(--parchment-ink);
 }
@@ -139,6 +144,11 @@
 .back-link:hover {
   color: var(--ws-accent-bright);
   transform: translateX(-3px);
+}
+
+.export-nav-button {
+  position: absolute;
+  right: clamp(16px, 3.2vw, 44px);
 }
 
 .nav-links {
@@ -202,7 +212,8 @@
     gap: 8px 14px;
     padding: 12px 14px calc(14px + env(safe-area-inset-bottom, 0px));
   }
-  .back-link {
+  .back-link,
+  .export-nav-button {
     position: static;
   }
   .nav-links {

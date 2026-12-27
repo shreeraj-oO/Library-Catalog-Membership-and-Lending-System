@@ -29,8 +29,8 @@
         </label>
       </div>
 
-      <fieldset class="entity-checklist">
-        <legend>Pages to export</legend>
+      <div class="entity-checklist" role="group" aria-labelledby="export-pages-legend">
+        <span id="export-pages-legend" class="entity-checklist-legend">Pages to export</span>
         @if (allowBundleSelection) {
           <label class="select-all-row">
             <input
@@ -230,7 +230,7 @@
             </li>
           }
         </ul>
-      </fieldset>
+      </div>
 
       @if (targetConfigs.length > 0 && previewRowCount === 0) {
         <p class="form-error" role="status">

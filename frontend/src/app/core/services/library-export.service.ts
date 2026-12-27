@@ -14,6 +14,11 @@ export interface CurrentPageExportOverride {
   filteredRows: unknown[];
 }
 
+interface ActivePageProvider {
+  entity: ExportEntity;
+  getFilteredRows: () => unknown[];
+}
+
 export interface ExportCopyRow extends BookCopy {
   bookTitle: string;
 }
@@ -38,15 +43,34 @@ export class LibraryExportService {
   private readonly membersService = inject(MembersService);
   private readonly loansService = inject(LoansService);
   private readonly reservationsService = inject(ReservationsService);
+  private activePageProvider: ActivePageProvider | null = null;
+
+  registerActivePage(entity: ExportEntity, getFilteredRows: () => unknown[]): void {
+    this.activePageProvider = { entity, getFilteredRows };
+  }
+
+  clearActivePage(entity: ExportEntity): void {
+    if (this.activePageProvider?.entity === entity) {
+      this.activePageProvider = null;
+    }
+  }
 
   loadAllConfigs(override?: CurrentPageExportOverride): Observable<ExportEntityConfig[]> {
+    const resolvedOverride =
+      override ??
+      (this.activePageProvider
+        ? {
+            entity: this.activePageProvider.entity,
+            filteredRows: this.activePageProvider.getFilteredRows(),
+          }
+        : undefined);
     return forkJoin({
       books: this.booksService.getAll(),
       copies: this.bookCopiesService.getAll(),
       members: this.membersService.getAll(),
       loans: this.loansService.getAll(),
       reservations: this.reservationsService.getAll(),
-    }).pipe(map((data) => this.buildConfigs(data, override)));
+    }).pipe(map((data) => this.buildConfigs(data, resolvedOverride)));
   }
 
   private buildConfigs(

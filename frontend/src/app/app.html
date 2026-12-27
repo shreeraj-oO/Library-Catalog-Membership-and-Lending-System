@@ -40,5 +40,26 @@
         </a>
       }
     </div>
+    @if (!isHome()) {
+      <button
+        type="button"
+        class="export-button export-nav-button"
+        [class.open]="showExportModal"
+        (click)="openExportModal()"
+      >
+        Export
+      </button>
+    }
   </nav>
+
+  @if (showExportModal) {
+    <app-export-modal
+      [configs]="exportConfigs"
+      [initialEntity]="currentExportEntity()"
+      [allowBundleSelection]="true"
+      [loading]="loadingExport"
+      [loadError]="exportLoadError"
+      (closed)="showExportModal = false"
+    />
+  }
 </div>
