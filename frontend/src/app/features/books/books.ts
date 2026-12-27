@@ -22,7 +22,7 @@ import {
   ExportEntityConfig,
   ExportModal,
 } from '../../shared/components/export-modal';
-import { ExportColumn } from '../../core/services/csv-export.service';
+import { LibraryExportService } from '../../core/services/library-export.service';
 
 @Component({
   selector: 'app-books',
@@ -37,6 +37,7 @@ export class Books implements OnInit {
   private readonly transition = inject(RingTransitionService);
   private readonly booksService = inject(BooksService);
   private readonly bookCopiesService = inject(BookCopiesService);
+  private readonly libraryExportService = inject(LibraryExportService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -58,7 +59,9 @@ export class Books implements OnInit {
   confirmBulkDelete = false;
 
   showForm = false;
-showExportModal = false;
+  showExportModal = false;
+  loadingExport = false;
+  exportLoadError: string | null = null;
 
   editingBookId: number | null = null;
   formError: string | null = null;
@@ -186,38 +189,28 @@ showExportModal = false;
     }
     return { total, available, issued, maintenance };
   }
-  private readonly bookColumns: ExportColumn<Book>[] = [
-    { key: 'bookId', label: 'Book ID', value: (b) => b.bookId },
-    { key: 'isbn', label: 'ISBN', value: (b) => b.isbn },
-    { key: 'title', label: 'Title', value: (b) => b.title },
-    { key: 'authorName', label: 'Author', value: (b) => b.authorName },
-    { key: 'publisher', label: 'Publisher', value: (b) => b.publisher },
-    { key: 'category', label: 'Category', value: (b) => b.category },
-    { key: 'publicationYear', label: 'Publication Year', value: (b) => b.publicationYear },
-  ];
-
   bookExportConfigs: ExportEntityConfig[] = [];
 
   openExportModal(): void {
-    this.bookExportConfigs = [
-      {
-        entity: 'books',
-        label: 'Books',
-        allRows: this.books,
-        filteredRows: this.filteredBooks,
-        columns: this.bookColumns,
-        sortOptions: [
-          { key: 'title', label: 'Title' },
-          { key: 'publicationYear', label: 'Year' },
-          { key: 'authorName', label: 'Author' },
-          { key: 'publisher', label: 'Publisher' },
-        ],
-        defaultSortKey: 'title',
-        categories: this.categories,
-        publishers: this.publishers,
-      },
-    ];
+    this.loadingExport = true;
+    this.exportLoadError = null;
     this.showExportModal = true;
+
+    this.libraryExportService
+      .loadAllConfigs({ entity: 'books', filteredRows: this.filteredBooks })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (configs) => {
+          this.bookExportConfigs = configs;
+          this.loadingExport = false;
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.exportLoadError = err.message;
+          this.loadingExport = false;
+          this.cdr.markForCheck();
+        },
+      });
   }
 
 

@@ -332,6 +332,9 @@
   <app-export-modal
     [configs]="bookExportConfigs"
     initialEntity="books"
+    [allowBundleSelection]="true"
+    [loading]="loadingExport"
+    [loadError]="exportLoadError"
     (closed)="showExportModal = false"
   />
 }

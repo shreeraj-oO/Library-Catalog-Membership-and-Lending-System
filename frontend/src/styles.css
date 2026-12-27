@@ -267,10 +267,33 @@ body.home-theme a:focus-visible {
 
 .filter-toggle-button:hover,
 .filter-toggle-button.open,
-.filter-toggle-button.active {
+.filter-toggle-button.active,
+.export-button:hover,
+.export-button.open {
   border-color: rgba(255, 255, 255, 0.56);
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
+}
+
+.export-button {
+  height: 34px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--aged-dark-border-strong);
+  border-radius: 3px;
+  color: var(--ws-text-secondary);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    color 150ms ease;
 }
 
 .filter-badge {

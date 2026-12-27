@@ -53,6 +53,14 @@
       </button>
       <button
         type="button"
+        class="export-button"
+        [class.open]="showExportModal"
+        (click)="openExportModal()"
+      >
+        Export
+      </button>
+      <button
+        type="button"
         class="bulk-delete-button"
         [class.active]="deleteMode"
         (click)="onDeleteButtonClick()"
@@ -498,5 +506,16 @@
         </div>
       </section>
     </div>
+  }
+
+  @if (showExportModal) {
+    <app-export-modal
+      [configs]="exportConfigs"
+      [initialEntity]="kind"
+      [allowBundleSelection]="true"
+      [loading]="loadingExport"
+      [loadError]="exportLoadError"
+      (closed)="showExportModal = false"
+    />
   }
 </section>

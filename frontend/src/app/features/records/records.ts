@@ -29,6 +29,8 @@ import { BooksService } from '../../core/services/books.service';
 import { LoansService } from '../../core/services/loans.service';
 import { MembersService } from '../../core/services/members.service';
 import { ReservationsService } from '../../core/services/reservations.service';
+import { LibraryExportService } from '../../core/services/library-export.service';
+import { ExportEntityConfig, ExportModal } from '../../shared/components/export-modal';
 
 type RecordKind = 'copies' | 'members' | 'loans' | 'reservations';
 
@@ -80,7 +82,7 @@ function daysBetween(fromIso: string, toIso: string): number {
 @Component({
   selector: 'app-records',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, ExportModal],
   templateUrl: './records.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [
@@ -104,6 +106,7 @@ export class Records implements OnInit {
   private readonly membersService = inject(MembersService);
   private readonly loansService = inject(LoansService);
   private readonly reservationsService = inject(ReservationsService);
+  private readonly libraryExportService = inject(LibraryExportService);
 
   private readonly routeData = toSignal(this.route.data, {
     initialValue: this.route.snapshot.data,
@@ -159,8 +162,12 @@ export class Records implements OnInit {
   confirmBulkDelete = false;
   noticeMessage: string | null = null;
 
-  // Active CRUD / Return modals
+  // Active CRUD / Return / Export modals
   showForm = false;
+  showExportModal = false;
+  loadingExport = false;
+  exportLoadError: string | null = null;
+  exportConfigs: ExportEntityConfig[] = [];
   editingId: number | null = null;
   formError: string | null = null;
   showReturnModal = false;
@@ -334,7 +341,9 @@ export class Records implements OnInit {
 
   @HostListener('window:keydown.escape')
   onEscape(): void {
-    if (this.noticeMessage) {
+    if (this.showExportModal) {
+      this.showExportModal = false;
+    } else if (this.noticeMessage) {
       this.noticeMessage = null;
     } else if (this.confirmBulkDelete) {
       this.confirmBulkDelete = false;
@@ -760,6 +769,28 @@ export class Records implements OnInit {
         this.loadReservations();
         break;
     }
+  }
+
+  openExportModal(): void {
+    this.loadingExport = true;
+    this.exportLoadError = null;
+    this.showExportModal = true;
+
+    this.libraryExportService
+      .loadAllConfigs({ entity: this.kind, filteredRows: this.filteredRows })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (configs) => {
+          this.exportConfigs = configs;
+          this.loadingExport = false;
+          this.cdr.markForCheck();
+        },
+        error: (err: Error) => {
+          this.exportLoadError = err.message;
+          this.loadingExport = false;
+          this.cdr.markForCheck();
+        },
+      });
   }
 
   // --- Add / Edit / Return actions ---

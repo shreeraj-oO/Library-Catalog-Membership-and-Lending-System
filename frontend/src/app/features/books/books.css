@@ -12,31 +12,3 @@
   width: 100%;
 }
 
-.export-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.48rem 0.82rem;
-  border-radius: 6px;
-  border: 1px solid rgba(236, 232, 220, 0.22);
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(236, 232, 220, 0.88);
-  font: inherit;
-  font-size: 0.875rem;
-  line-height: 1.2;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-.export-button:hover,
-.export-button.open {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.56);
-  color: #ffffff;
-}
-
-.export-button:focus-visible {
-  outline: 2px solid rgba(27, 73, 49, 0.65);
-  outline-offset: 2px;
-}
-

@@ -20,6 +20,7 @@ import {
 export interface ExportEntityConfig<T = any> {
   entity: ExportEntity;
   label: string;
+  fileStemPrefix?: string;
   allRows: T[];
   filteredRows: T[];
   columns: ExportColumn<T>[];
@@ -66,16 +67,18 @@ export class ExportModal implements OnChanges {
 
   @Input({ required: true }) configs: ExportEntityConfig[] = [];
   @Input() initialEntity: ExportEntity = 'books';
-  @Input() allowBundleSelection = false;
+  @Input() allowBundleSelection = true;
+  @Input() loading = false;
+  @Input() loadError: string | null = null;
   @Output() closed = new EventEmitter<void>();
 
-  activeEntity: ExportEntity = 'books';
   selectedEntities = new Set<ExportEntity>();
+  expandedEntities = new Set<ExportEntity>();
   private initialized = false;
   private sortState: Partial<Record<ExportEntity, { sortKey: string; direction: SortDirection }>> = {};
 
   filters: ExportFilterState = {
-    scope: 'filtered',
+    scope: 'all',
     category: 'All',
     publisher: 'All',
     yearFrom: null,
@@ -96,18 +99,17 @@ export class ExportModal implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     const shouldResetSelection =
       !this.initialized ||
+      Boolean(changes['configs']) ||
       Boolean(changes['initialEntity']) ||
       Boolean(changes['allowBundleSelection']);
 
-    if (shouldResetSelection) {
-      this.activeEntity = this.initialEntity;
+    if (shouldResetSelection && this.configs.length > 0) {
       this.selectedEntities = new Set<ExportEntity>(
         this.allowBundleSelection ? this.configs.map((c) => c.entity) : [this.initialEntity],
       );
       this.initialized = true;
     }
 
-    // Seed per-entity sort defaults without overwriting existing user selections
     for (const cfg of this.configs) {
       if (!this.sortState[cfg.entity]) {
         this.sortState[cfg.entity] = { sortKey: cfg.defaultSortKey, direction: 'asc' };
@@ -115,52 +117,39 @@ export class ExportModal implements OnChanges {
     }
   }
 
-  get currentConfig(): ExportEntityConfig | undefined {
-    return this.configs.find((c) => c.entity === this.activeEntity) ?? this.configs[0];
-  }
-
-  get currentSortKey(): string {
-    const cfg = this.currentConfig;
-    if (!cfg) return '';
-    return this.sortState[cfg.entity]?.sortKey ?? cfg.defaultSortKey;
-  }
-
-  set currentSortKey(value: string) {
-    const cfg = this.currentConfig;
-    if (!cfg) return;
-    const prev = this.sortState[cfg.entity] ?? { sortKey: cfg.defaultSortKey, direction: 'asc' as SortDirection };
-    this.sortState[cfg.entity] = { ...prev, sortKey: value };
-  }
-
-  get currentDirection(): SortDirection {
-    const cfg = this.currentConfig;
-    if (!cfg) return 'asc';
-    return this.sortState[cfg.entity]?.direction ?? 'asc';
-  }
-
-  set currentDirection(value: SortDirection) {
-    const cfg = this.currentConfig;
-    if (!cfg) return;
-    const prev = this.sortState[cfg.entity] ?? { sortKey: cfg.defaultSortKey, direction: 'asc' as SortDirection };
-    this.sortState[cfg.entity] = { ...prev, direction: value };
-  }
-
   get targetConfigs(): ExportEntityConfig[] {
     if (this.allowBundleSelection) {
       return this.configs.filter((c) => this.selectedEntities.has(c.entity));
     }
-    return this.currentConfig ? [this.currentConfig] : [];
+    const single = this.configs.find((c) => c.entity === this.initialEntity) ?? this.configs[0];
+    return single ? [single] : [];
   }
 
   get previewRowCount(): number {
-    return this.targetConfigs.reduce((sum, cfg) => sum + this.applyEntityFilters(cfg).length, 0);
+    return this.targetConfigs.reduce((sum, cfg) => sum + this.filteredCount(cfg), 0);
+  }
+
+  get allSelected(): boolean {
+    return this.configs.length > 0 && this.selectedEntities.size === this.configs.length;
   }
 
   toggleEntity(entity: ExportEntity): void {
     if (this.selectedEntities.has(entity)) {
       this.selectedEntities.delete(entity);
+      this.expandedEntities.delete(entity);
     } else {
       this.selectedEntities.add(entity);
+    }
+  }
+
+  toggleFilters(entity: ExportEntity): void {
+    if (!this.selectedEntities.has(entity)) {
+      this.selectedEntities.add(entity);
+    }
+    if (this.expandedEntities.has(entity)) {
+      this.expandedEntities.delete(entity);
+    } else {
+      this.expandedEntities.add(entity);
     }
   }
 
@@ -168,13 +157,101 @@ export class ExportModal implements OnChanges {
     this.selectedEntities = checked
       ? new Set(this.configs.map((c) => c.entity))
       : new Set();
+    if (!checked) {
+      this.expandedEntities.clear();
+    }
   }
 
-  onEntityTabChange(entity: ExportEntity): void {
-    this.activeEntity = entity;
-    const cfg = this.currentConfig;
-    if (cfg && !this.sortState[cfg.entity]) {
-      this.sortState[cfg.entity] = { sortKey: cfg.defaultSortKey, direction: 'asc' };
+  sortKeyFor(cfg: ExportEntityConfig): string {
+    return this.sortState[cfg.entity]?.sortKey ?? cfg.defaultSortKey;
+  }
+
+  setSortKey(cfg: ExportEntityConfig, value: string): void {
+    const prev = this.sortState[cfg.entity] ?? {
+      sortKey: cfg.defaultSortKey,
+      direction: 'asc' as SortDirection,
+    };
+    this.sortState[cfg.entity] = { ...prev, sortKey: value };
+  }
+
+  directionFor(cfg: ExportEntityConfig): SortDirection {
+    return this.sortState[cfg.entity]?.direction ?? 'asc';
+  }
+
+  setDirection(cfg: ExportEntityConfig, value: SortDirection): void {
+    const prev = this.sortState[cfg.entity] ?? {
+      sortKey: cfg.defaultSortKey,
+      direction: 'asc' as SortDirection,
+    };
+    this.sortState[cfg.entity] = { ...prev, direction: value };
+  }
+
+  filteredCount(cfg: ExportEntityConfig): number {
+    return this.applyEntityFilters(cfg).length;
+  }
+
+  activeFilterCount(entity: ExportEntity): number {
+    switch (entity) {
+      case 'books':
+        return (
+          (this.filters.category !== 'All' ? 1 : 0) +
+          (this.filters.publisher !== 'All' ? 1 : 0) +
+          (this.filters.yearFrom !== null && String(this.filters.yearFrom) !== '' ? 1 : 0) +
+          (this.filters.yearTo !== null && String(this.filters.yearTo) !== '' ? 1 : 0)
+        );
+      case 'copies':
+        return (
+          (this.filters.copyStatus !== 'ALL' ? 1 : 0) +
+          (this.filters.shelfLocation.trim() ? 1 : 0)
+        );
+      case 'members':
+        return (
+          (this.filters.memberStatus !== 'ALL' ? 1 : 0) +
+          (this.filters.joinDateFrom ? 1 : 0) +
+          (this.filters.joinDateTo ? 1 : 0)
+        );
+      case 'loans':
+        return (
+          (this.filters.loanStatus !== 'ALL' ? 1 : 0) +
+          (this.filters.loanDateFrom ? 1 : 0) +
+          (this.filters.loanDateTo ? 1 : 0)
+        );
+      case 'reservations':
+        return (
+          (this.filters.reservationStatus !== 'ALL' ? 1 : 0) +
+          (this.filters.reservationDateFrom ? 1 : 0) +
+          (this.filters.reservationDateTo ? 1 : 0)
+        );
+    }
+  }
+
+  resetEntityFilters(entity: ExportEntity): void {
+    switch (entity) {
+      case 'books':
+        this.filters.category = 'All';
+        this.filters.publisher = 'All';
+        this.filters.yearFrom = null;
+        this.filters.yearTo = null;
+        break;
+      case 'copies':
+        this.filters.copyStatus = 'ALL';
+        this.filters.shelfLocation = '';
+        break;
+      case 'members':
+        this.filters.memberStatus = 'ALL';
+        this.filters.joinDateFrom = '';
+        this.filters.joinDateTo = '';
+        break;
+      case 'loans':
+        this.filters.loanStatus = 'ALL';
+        this.filters.loanDateFrom = '';
+        this.filters.loanDateTo = '';
+        break;
+      case 'reservations':
+        this.filters.reservationStatus = 'ALL';
+        this.filters.reservationDateFrom = '';
+        this.filters.reservationDateTo = '';
+        break;
     }
   }
 
@@ -186,8 +263,20 @@ export class ExportModal implements OnChanges {
         case 'books': {
           if (this.filters.category !== 'All' && row.category !== this.filters.category) return false;
           if (this.filters.publisher !== 'All' && row.publisher !== this.filters.publisher) return false;
-          if (this.filters.yearFrom !== null && Number(row.publicationYear) < this.filters.yearFrom) return false;
-          if (this.filters.yearTo !== null && Number(row.publicationYear) > this.filters.yearTo) return false;
+          if (
+            this.filters.yearFrom !== null &&
+            String(this.filters.yearFrom) !== '' &&
+            Number(row.publicationYear) < Number(this.filters.yearFrom)
+          ) {
+            return false;
+          }
+          if (
+            this.filters.yearTo !== null &&
+            String(this.filters.yearTo) !== '' &&
+            Number(row.publicationYear) > Number(this.filters.yearTo)
+          ) {
+            return false;
+          }
           return true;
         }
         case 'copies': {
@@ -234,10 +323,11 @@ export class ExportModal implements OnChanges {
   private inDateRange(rawDate: unknown, fromStr: string, toStr: string): boolean {
     if (!fromStr && !toStr) return true;
     if (!rawDate) return false;
-    const ts = Date.parse(String(rawDate));
+    const raw = String(rawDate);
+    const ts = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T00:00:00Z` : raw);
     if (Number.isNaN(ts)) return true;
-    if (fromStr && ts < Date.parse(`${fromStr}T00:00:00`)) return false;
-    if (toStr && ts > Date.parse(`${toStr}T23:59:59`)) return false;
+    if (fromStr && ts < Date.parse(`${fromStr}T00:00:00Z`)) return false;
+    if (toStr && ts > Date.parse(`${toStr}T23:59:59Z`)) return false;
     return true;
   }
 
@@ -259,11 +349,14 @@ export class ExportModal implements OnChanges {
       suffix = `_${this.filters.copyStatus.toLowerCase()}`;
     } else if (cfg.entity === 'members' && this.filters.memberStatus !== 'ALL') {
       suffix = `_${this.filters.memberStatus.toLowerCase()}`;
+    } else if (cfg.entity === 'reservations' && this.filters.reservationStatus !== 'ALL') {
+      suffix = `_${this.filters.reservationStatus.toLowerCase()}`;
     }
 
+    const prefix = cfg.fileStemPrefix ?? cfg.entity;
     return {
       entity: cfg.entity,
-      fileStem: `${cfg.entity}${suffix}_${stamp}`,
+      fileStem: `${prefix}${suffix}_${stamp}`,
       rows: sorted,
       columns: cfg.columns,
     };
@@ -284,4 +377,3 @@ export class ExportModal implements OnChanges {
     this.closed.emit();
   }
 }
-
