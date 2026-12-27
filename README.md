@@ -30,12 +30,14 @@
 
 | Module | Capabilities |
 | :--- | :--- |
-| **Catalog Management** | Maintain book records (`ISBN`, title, author, publisher, category, publication year) with unique ISBN enforcement. |
-| **Physical Inventory** | Track individual shelf copies per title via unique accession numbers, shelf locations, condition notes, and availability state. |
-| **Member Directory** | Register and manage library patrons with unique membership numbers and emails, join dates, and account statuses. |
-| **Lending Operations** | Issue specific physical copies to members, track due and return dates, and manage active, returned, and overdue loan states. |
-| **Title Reservations** | Allow patrons to reserve catalog titles when no physical copies are available, complete with reservation and expiry dates. |
-| **Operational Dashboard** | Unified Angular interface tying together catalog browsing, copy inventory, patron profiles, issue/return workflows, and reservations. |
+| **Catalog Management** | Maintain book records (`ISBN`, title, author, publisher, category across 22 canonical genres, publication year) with unique ISBN enforcement, search, publisher/year-range filters, and ascending/descending sorting by year or copy count. |
+| **Physical Inventory** | Track individual shelf copies per title via unique accession numbers, shelf locations, condition notes, availability state, shelf/condition filters, and ascending/descending sorting by book year or total copy count. |
+| **Member Directory** | Register and manage library patrons with unique membership numbers and emails, join dates (exact, range, month, and day filtering), and account statuses. |
+| **Lending Operations** | Issue physical copies to members with a 15-day default due date, extend active/overdue loans (`+7d` / `+15d` presets or custom date with derived `Extended (+Xd)` indicator), process returns (including damaged copies → `MAINTENANCE`), and sort by issue or due date (asc/desc). |
+| **Title Reservations** | Allow patrons to reserve catalog titles with reservation and expiry dates, status/date-range filters, and ascending/descending sorting by reserved or expiry date. |
+| **Multi-Tab Batch Entry** | Dedicated `/batch-add` workspace (used by all plural `+ Add` actions) to stage multiple **Books**, **Copies**, **Members**, **Loans**, or **Reservations** at once. Books feature debounced/blur-triggered **Open Library** metadata lookup with **Google Books** fallback, smart query parsing (`Title, Author`, `Title by Author`, `Title, genre`, `"Exact Title"`, or ISBN), relevance ranking, edition-agnostic DB duplicate checks, per-row copy counts, auto-suggested editable shelf locations, and an all-or-nothing conflict resolution modal before commit. |
+| **CSV / ZIP Data Export** | Bottom-bar **Export** modal available on all workspace pages (hidden on `/overview`) exporting single-entity `.csv` or multi-entity `.zip` archives (`fflate`) with joined human-readable columns, scope selection (`All records` vs. `Current page filters`), per-entity filters and sorting, live row counts, UTF-8 BOM, and formula-injection escaping. |
+| **Operational Dashboard** | Tree-ring overview (`/overview`) with live availability/loan stats, unified workspace navigation, form-level validation, and bulk multi-select deletion across all 5 entities. |
 
 ---
 
@@ -43,16 +45,21 @@
 
 ```mermaid
 flowchart LR
-    subgraph Client ["Frontend — Angular (localhost:4200)"]
-        UI[Dashboard & Views]
-        Forms[Angular Forms]
-        Router[Angular Router]
+    subgraph Client ["Frontend — Angular 22 (localhost:4200)"]
+        UI[Overview & Workspaces]
+        Batch[Multi-Tab Batch Entry<br/>/batch-add]
+        Export[CSV / ZIP Export Modal<br/>fflate]
         HTTP[HttpClient Service Layer]
-        UI --> Forms & Router
-        Router --> HTTP
+        UI --> Batch & Export
+        UI & Batch & Export --> HTTP
     end
 
-    subgraph Server ["Backend — Spring Boot / Java 21 (localhost:8080)"]
+    subgraph External ["External Metadata APIs (Client-Side)"]
+        OL[Open Library Search API]
+        GB[Google Books API Fallback]
+    end
+
+    subgraph Server ["Backend — Spring Boot 4.2 / Java 21 (localhost:8080)"]
         API[REST Controllers<br/>/api/books, /api/book-copies,<br/>/api/members, /api/loans, /api/reservations]
         Service[Service Layer &<br/>Lending Rules]
         JPA[Spring Data JPA / Hibernate<br/>ddl-auto=validate]
@@ -63,6 +70,8 @@ flowchart LR
         DB[(library_db<br/>5 Normalized Tables<br/>FK + CHECK Constraints)]
     end
 
+    Batch -->|Lookup Title / ISBN| OL
+    OL -.->|0 hits / error| GB
     HTTP <-->|JSON over HTTP| API
     JPA <-->|JDBC| DB
 ```
@@ -71,10 +80,11 @@ flowchart LR
 
 | Layer | Technology | Details |
 | :--- | :--- | :--- |
-| **Frontend** | Angular | Angular Router, Angular Forms, `HttpClient` |
-| **Backend** | Spring Boot (Java 21) | RESTful API, Spring Data JPA, Hibernate (`ddl-auto=validate`) |
+| **Frontend** | Angular 22 | Standalone components, Angular Router (lazy-loaded `/batch-add`), Angular Forms, `HttpClient`, Signals |
+| **Export & Metadata** | `fflate`, Open Library, Google Books | Client-side CSV/ZIP bundling with formula-injection protection; zero-key book metadata lookup with fallback |
+| **Backend** | Spring Boot 4.2 (Java 21) | RESTful API, Spring Data JPA, Hibernate 7 (`ddl-auto=validate`), CORS enabled for local dev |
 | **Database** | MySQL 8.x (InnoDB) | `utf8mb4_unicode_ci`, `CHECK` constraints aligned with `@Enumerated(EnumType.STRING)` |
-| **API Tooling** | Markdown & Postman | Shared contract in `docs/api-contract.md` and Postman collection in `docs/` |
+| **Testing & Tooling** | Vitest, JUnit, Python 3, Postman | Unit tests (`ng test`, `mvnw test`), portable one-command demo launcher (`start_demo.py`), API contract & Postman collection in `docs/` |
 
 ---
 
@@ -176,11 +186,23 @@ Base URL: `http://localhost:8080`
 
 ```text
 .
-├── backend/       # Spring Boot REST API (Java 21, Spring Data JPA, MySQL)
+├── start_demo.py  # Portable stdlib-only launcher (MySQL + Spring Boot + Angular + browser)
+├── backend/       # Spring Boot 4.2 REST API (Java 21, Spring Data JPA, MySQL)
 │   └── src/main/resources/
 │       └── application-local.properties.example   # Template for local DB credentials
-├── frontend/      # Angular UI (Router, Forms, HttpClient)
-├── database/      # MySQL InnoDB schema (schema.sql), sample data (sample-data.sql), and ER diagram
+├── frontend/      # Angular 22 UI (Router, Forms, HttpClient, Vitest)
+│   └── src/app/
+│       ├── core/
+│       │   ├── models/library.models.ts           # Shared TypeScript interfaces & status enums
+│       │   └── services/                          # REST services, book lookup, CSV/ZIP export
+│       ├── features/
+│       │   ├── home/                              # Tree-ring overview (/overview)
+│       │   ├── books/                             # Catalogue workspace (/books)
+│       │   ├── records/                           # Copies, Members, Loans (+ Extend), Reservations
+│       │   ├── batch-add/                         # Lazy-loaded multi-tab batch entry (/batch-add)
+│       │   └── sort-filters.spec.ts               # Unit tests for asc/desc sort filters
+│       └── shared/components/export-modal.*       # Shared CSV/ZIP export modal (bottom nav)
+├── database/      # MySQL InnoDB schema (schema.sql), sample data (sample-data.sql), and ER diagrams
 └── docs/          # API contract (api-contract.md) and Postman collection
 ```
 
@@ -195,6 +217,22 @@ Make sure the following tools are installed on your machine before starting:
 * **Java 21 JDK** (Maven Wrapper `mvnw` is bundled in `backend/`)
 * **Node.js & npm** (for Angular CLI and frontend dependencies)
 * **MySQL Server 8.0+** (with MySQL Workbench or MySQL CLI)
+* **Python 3** *(optional, only needed for the one-command `start_demo.py` launcher)*
+
+---
+
+### Quick Start (One Command — Recommended for Demos)
+
+Once `library_db` and `backend/src/main/resources/application-local.properties` are configured (Steps 1–2 below), you can launch MySQL, Spring Boot, Angular, and open the browser with a single stdlib-only script:
+
+```powershell
+python start_demo.py
+```
+
+* Auto-reuses MySQL if port `3306` is already running; otherwise starts an installed MySQL Windows service or local `mysqld.exe`.
+* Auto-detects `JAVA_HOME` if needed and runs `npm install` if `frontend/node_modules` is missing.
+* Starts Spring Boot (`8080`) and Angular (`4200`) in parallel, opens `http://localhost:4200` when both respond `200 OK`, and stops all spawned processes cleanly on `Ctrl+C`.
+* Optional flags: `--url http://localhost:4200/batch-add`, `--no-browser`, `--skip-mysql`, `--smoke-test`.
 
 ---
 
@@ -270,6 +308,23 @@ npm start
 </details>
 
 The web application will be available at **`http://localhost:4200`**.
+
+---
+
+### Verification & Tests
+
+Run frontend unit tests (Vitest — 22 tests across app rules, batch entry, metadata lookup, and sorting), production build, and backend tests:
+
+```powershell
+# Frontend unit tests & production build
+cd frontend
+npm.cmd test -- --watch=false
+npm.cmd run build
+
+# Backend tests (requires local MySQL running with library_db)
+cd ../backend
+.\mvnw.cmd test
+```
 
 ---
 
