@@ -175,7 +175,7 @@
       <div class="form-row">
         <label>
           Sort by
-          <select [(ngModel)]="filters.sortKey">
+          <select [(ngModel)]="currentSortKey">
             @for (opt of cfg.sortOptions; track opt.key) {
               <option [value]="opt.key">{{ opt.label }}</option>
             }
@@ -183,7 +183,7 @@
         </label>
         <label>
           Direction
-          <select [(ngModel)]="filters.direction">
+          <select [(ngModel)]="currentDirection">
             <option value="asc">Ascending</option>
             <option value="desc">Descending</option>
           </select>
@@ -191,15 +191,25 @@
       </div>
     }
 
+    @if (targetConfigs.length > 0 && previewRowCount === 0) {
+      <p class="form-error" role="status">
+        No records match the current scope and filters. Switch scope to "All records" or loosen filters.
+      </p>
+    }
+
     <div class="form-actions">
       <button type="button" class="cancel-button" (click)="closed.emit()">Cancel</button>
       <button
         type="button"
         class="save-button"
-        [disabled]="allowBundleSelection && selectedEntities.size === 0"
+        [disabled]="targetConfigs.length === 0 || previewRowCount === 0"
         (click)="exportNow()"
       >
-        {{ allowBundleSelection && selectedEntities.size > 1 ? 'Download .zip' : 'Download .csv' }}
+        {{
+          allowBundleSelection && targetConfigs.length > 1
+            ? 'Download .zip (' + previewRowCount + ' rows)'
+            : 'Download .csv (' + previewRowCount + (previewRowCount === 1 ? ' row)' : ' rows)')
+        }}
       </button>
     </div>
   </section>

@@ -50,15 +50,14 @@
             <span class="filter-badge">{{ activeFilterCount }}</span>
           }
         </button>
-        <!-- <button type="button" class="secondary-button" (click)="showExportModal = true">Export</button> -->
         <button
-  type="button"
-  class="export-button"
-  [class.open]="showExportModal"
-  (click)="showExportModal = true"
->
-  Export
-</button>
+          type="button"
+          class="export-button"
+          [class.open]="showExportModal"
+          (click)="openExportModal()"
+        >
+          Export
+        </button>
 
 
         <button

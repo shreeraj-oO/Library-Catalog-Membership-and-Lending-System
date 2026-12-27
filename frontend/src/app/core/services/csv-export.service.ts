@@ -36,8 +36,8 @@ export class CsvExportService {
       const bv = col.value(b);
 
       if (av == null && bv == null) return 0;
-      if (av == null) return 1 * factor;
-      if (bv == null) return -1 * factor;
+      if (av == null) return 1;
+      if (bv == null) return -1;
 
       if (typeof av === 'number' && typeof bv === 'number') {
         return (av - bv) * factor;
@@ -86,7 +86,7 @@ export class CsvExportService {
     }
 
     const zipped = zipSync(files, { level: 6 });
-    const blob = new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' });
+    const blob = new Blob([new Uint8Array(zipped)], { type: 'application/zip' });
     this.triggerDownload(blob, this.ensureExtension(filename, '.zip'));
   }
 

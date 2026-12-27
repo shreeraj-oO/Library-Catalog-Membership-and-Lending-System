@@ -30,9 +30,9 @@
 
 .export-button:hover,
 .export-button.open {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(236, 232, 220, 0.42);
-  color: #1e4723;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.56);
+  color: #ffffff;
 }
 
 .export-button:focus-visible {
