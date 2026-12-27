@@ -18,15 +18,30 @@ import { BookCopiesService } from '../../core/services/book-copies.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ChangeDetectorRef } from '@angular/core';
 import { catchError, forkJoin, map, of } from 'rxjs';
+import {
+  ExportEntityConfig,
+  ExportModal,
+} from '../../shared/components/export-modal';
+import { CsvExportService, ExportColumn } from '../../core/services/csv-export.service';
+
 
 @Component({
   selector: 'app-books',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, ExportModal],
   templateUrl: './books.html',
   styleUrl: './books.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
+
+// @Component({
+//   selector: 'app-books',
+//   standalone: true,
+//   imports: [FormsModule, RouterLink],
+//   templateUrl: './books.html',
+//   styleUrl: './books.css',
+//   changeDetection: ChangeDetectionStrategy.OnPush,
+// })
 export class Books implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly transition = inject(RingTransitionService);
@@ -53,6 +68,8 @@ export class Books implements OnInit {
   confirmBulkDelete = false;
 
   showForm = false;
+showExportModal = false;
+
   editingBookId: number | null = null;
   formError: string | null = null;
   currentYear = new Date().getFullYear();
@@ -84,7 +101,9 @@ export class Books implements OnInit {
   @HostListener('window:keydown', ['$event'])
   onWindowKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
-      if (this.noticeMessage) {
+      if (this.showExportModal) {
+  this.showExportModal = false;
+} else if (this.noticeMessage) {
         this.dismissNotice();
       } else if (this.confirmBulkDelete) {
         this.cancelBulkDelete();
@@ -93,6 +112,7 @@ export class Books implements OnInit {
       } else if (this.deleteMode) {
         this.exitDeleteMode();
       }
+      
       return;
     }
 
@@ -176,6 +196,37 @@ export class Books implements OnInit {
     }
     return { total, available, issued, maintenance };
   }
+  private readonly bookColumns: ExportColumn<Book>[] = [
+  { key: 'bookId', label: 'Book ID', value: (b) => b.bookId },
+  { key: 'isbn', label: 'ISBN', value: (b) => b.isbn },
+  { key: 'title', label: 'Title', value: (b) => b.title },
+  { key: 'authorName', label: 'Author', value: (b) => b.authorName },
+  { key: 'publisher', label: 'Publisher', value: (b) => b.publisher },
+  { key: 'category', label: 'Category', value: (b) => b.category },
+  { key: 'publicationYear', label: 'Publication Year', value: (b) => b.publicationYear },
+];
+
+get bookExportConfigs(): ExportEntityConfig[] {
+  return [
+    {
+      entity: 'books',
+      label: 'Books',
+      allRows: this.books,
+      filteredRows: this.filteredBooks,
+      columns: this.bookColumns,
+      sortOptions: [
+        { key: 'title', label: 'Title' },
+        { key: 'publicationYear', label: 'Year' },
+        { key: 'authorName', label: 'Author' },
+        { key: 'publisher', label: 'Publisher' },
+      ],
+      defaultSortKey: 'title',
+      categories: this.categories,
+      publishers: this.publishers,
+    },
+  ];
+}
+
 
   private refreshMetaIfNeeded(): void {
     const key = `${this.booksVersion}:${this.apiBooks.length}`;
