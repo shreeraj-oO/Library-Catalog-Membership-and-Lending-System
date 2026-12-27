@@ -390,6 +390,12 @@ body.home-theme a:focus-visible {
     transform 120ms ease;
 }
 
+a.primary-button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .primary-button:hover {
   background: var(--ws-accent-hover);
   border-color: rgba(255, 255, 255, 0.48);

@@ -58,7 +58,7 @@
         >
           {{ !deleteMode ? 'Delete' : selectedIds.size > 0 ? 'Delete (' + selectedIds.size + ')' : 'Cancel' }}
         </button>
-        <button class="primary-button" (click)="addBook()">+ Add book</button>
+        <a class="primary-button" routerLink="/batch-add" [queryParams]="{ tab: 'books' }">+ Add books</a>
       </div>
     </header>
 

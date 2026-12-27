@@ -8,6 +8,11 @@ export const routes: Routes = [
   { path: 'overview', component: LibraryHome },
   { path: 'books', component: Books },
   {
+    path: 'batch-add',
+    loadComponent: () => import('./features/batch-add/batch-add').then((m) => m.BatchAdd),
+  },
+  { path: 'books/batch-add', redirectTo: 'batch-add', pathMatch: 'full' },
+  {
     path: 'copies',
     component: Records,
     data: { kind: 'copies', title: 'Book copies', section: 'Copies' },

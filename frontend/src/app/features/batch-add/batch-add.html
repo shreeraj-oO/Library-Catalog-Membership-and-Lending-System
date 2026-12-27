@@ -1,0 +1,420 @@
+<section class="workspace-page" aria-labelledby="batch-title">
+  <header class="workspace-topbar">
+    <div class="workspace-title-group">
+      <span class="workspace-kicker">
+        <a routerLink="/overview" (click)="goHome($event)">Library</a>
+        <svg class="slanted-book-divider" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 4.5C5 3.67 5.67 3 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" />
+          <path d="M5 19.5C5 20.33 5.67 21 6.5 21H19v-3" />
+          <line x1="9" y1="8" x2="15" y2="8" />
+        </svg>
+      </span>
+      <h1 id="batch-title">Batch add</h1>
+      <span class="record-count">
+        {{ readyCount }} ready
+        @if (fetchingCount > 0) { · {{ fetchingCount }} fetching }
+        @if (flaggedCount > 0) { · {{ flaggedCount }} flagged }
+      </span>
+    </div>
+
+    <div class="workspace-controls">
+      <a class="filter-toggle-button" [routerLink]="activeTabMeta.route">View {{ activeTabMeta.label.toLowerCase() }}</a>
+      <button type="button" class="filter-toggle-button" (click)="clearEmptyRows()">Clear empty</button>
+      <button type="button" class="filter-toggle-button" (click)="addRow()">+ Add row</button>
+      <button type="button" class="primary-button" [disabled]="saving" (click)="onDoneClick()">
+        {{ saving ? 'Saving…' : 'Done (' + readyCount + ')' }}
+      </button>
+    </div>
+  </header>
+
+  <nav class="batch-tabs" role="tablist" aria-label="Batch entry entity tabs">
+    @for (tab of tabs; track tab.id) {
+      <button
+        type="button"
+        role="tab"
+        class="batch-tab"
+        [class.active]="activeTab === tab.id"
+        [attr.aria-selected]="activeTab === tab.id"
+        (click)="switchTab(tab.id)"
+      >
+        {{ tab.label }}
+      </button>
+    }
+    <span class="batch-tab-hint">
+      @if (activeTab === 'books') {
+        Type a title or ISBN — metadata auto-fetches from Open Library &amp; Google Books.
+      } @else if (activeTab === 'loans') {
+        Default loan period is 15 days. Duplicate copies in batch are flagged automatically.
+      } @else {
+        Add 1 or many rows, then click Done to validate and save.
+      }
+    </span>
+  </nav>
+
+  @if (loadingDb) {
+    <p class="batch-banner info" role="status">Loading existing records for duplicate checks…</p>
+  }
+  @if (loadError; as err) {
+    <div class="batch-banner error" role="alert">
+      <span>{{ err }}</span>
+      <button type="button" class="batch-link-btn" (click)="loadDatabaseSnapshots()">Retry</button>
+    </div>
+  }
+  @if (bannerError; as err) {
+    <div class="batch-banner error" role="alert">
+      <span>{{ err }}</span>
+      @if (fetchingCount > 0) {
+        <button type="button" class="batch-link-btn" (click)="cancelPendingAndReview()">Cancel pending &amp; review</button>
+      }
+    </div>
+  }
+  @if (bannerSuccess; as msg) {
+    <div class="batch-banner success" role="status">
+      <span>{{ msg }}</span>
+      <a class="batch-link-btn" [routerLink]="activeTabMeta.route">Open {{ activeTabMeta.label }} →</a>
+    </div>
+  }
+
+  <div class="record-scroll">
+    @switch (activeTab) {
+      @case ('books') {
+        <div class="batch-list">
+          @for (row of bookRows; track row.rowId; let i = $index) {
+            <article class="batch-row batch-row-book" [class.is-skipped]="row.skipped">
+              <span class="batch-idx">{{ i + 1 }}</span>
+
+              <div class="batch-book-main">
+                <div class="batch-query-line">
+                  <input
+                    type="text"
+                    class="batch-input"
+                    [attr.aria-label]="'Book title or ISBN for row ' + (i + 1)"
+                    placeholder="Type book title or ISBN (Enter to fetch)"
+                    [(ngModel)]="row.query"
+                    (ngModelChange)="onBookQueryInput(row)"
+                    (keydown.enter)="triggerBookLookup(row)"
+                  />
+                  <span class="batch-pill" [attr.data-status]="row.skipped ? 'skipped' : row.status">
+                    @if (!row.skipped && row.status === 'fetching') {
+                      <i class="batch-spinner" aria-hidden="true"></i>
+                    }
+                    {{ row.skipped ? 'Skipped' : row.status === 'fetching' ? 'Fetching…' : row.status === 'ready' ? 'Ready' : row.status === 'conflict' ? 'Needs review' : row.status === 'failed' ? 'Failed' : 'Idle' }}
+                  </span>
+                </div>
+
+                @if (row.title || row.isbn || row.authorName) {
+                  <div class="batch-preview">
+                    @if (row.coverUrl) {
+                      <img class="batch-cover" [src]="row.coverUrl" [alt]="row.title" loading="lazy" />
+                    }
+                    <div class="batch-preview-text">
+                      <strong>{{ row.title || '(No title)' }}</strong>
+                      <span>
+                        {{ row.authorName || '—' }} · {{ row.publisher || '—' }} ·
+                        {{ row.publicationYear ?? '—' }} · ISBN: {{ row.isbn || '—' }} ·
+                        {{ row.category || 'Category needed' }}
+                        @if (row.source !== 'manual') {
+                          <em>({{ row.source === 'openlibrary' ? 'Open Library' : 'Google Books' }})</em>
+                        }
+                      </span>
+                    </div>
+                  </div>
+                }
+
+                @if (!row.skipped && row.issues.length > 0) {
+                  <p class="batch-issues" role="alert">{{ row.issues.join(' · ') }}</p>
+                }
+              </div>
+
+              <div class="batch-actions">
+                @if (row.query.trim()) {
+                  <button type="button" class="batch-mini-btn" (click)="triggerBookLookup(row)">Refetch</button>
+                }
+                @if (row.status === 'conflict' || row.status === 'failed') {
+                  <button type="button" class="batch-mini-btn" (click)="openConflictModal()">Resolve</button>
+                }
+                <button type="button" class="batch-mini-btn danger" aria-label="Remove row" (click)="removeRow(row.rowId)">×</button>
+              </div>
+            </article>
+          }
+        </div>
+      }
+
+      @case ('copies') {
+        <div class="batch-list">
+          @for (row of copyRows; track row.rowId; let i = $index) {
+            <article class="batch-row batch-row-grid" [class.is-skipped]="row.skipped">
+              <span class="batch-idx">{{ i + 1 }}</span>
+              <div class="batch-fields batch-fields-copy">
+                <select class="batch-input" aria-label="Book" [(ngModel)]="row.bookId" (ngModelChange)="onCopyRowChange(row)">
+                  @for (b of dbBooks; track b.bookId) {
+                    <option [ngValue]="b.bookId">{{ b.title }}</option>
+                  }
+                </select>
+                <input type="text" class="batch-input" maxlength="40" placeholder="Accession #" [(ngModel)]="row.accessionNumber" (ngModelChange)="onCopyRowChange(row)" />
+                <input type="text" class="batch-input" maxlength="50" placeholder="Shelf (e.g. CS-A1)" [(ngModel)]="row.shelfLocation" (ngModelChange)="onCopyRowChange(row)" />
+                <select class="batch-input" aria-label="Status" [(ngModel)]="row.copyStatus" (ngModelChange)="onCopyRowChange(row)">
+                  @for (s of copyStatusOptions; track s) {
+                    <option [value]="s">{{ s }}</option>
+                  }
+                </select>
+                <input type="text" class="batch-input" maxlength="255" placeholder="Condition notes" [(ngModel)]="row.conditionNotes" (ngModelChange)="onCopyRowChange(row)" />
+              </div>
+              <span class="batch-pill" [attr.data-status]="row.skipped ? 'skipped' : row.status">{{ row.skipped ? 'Skipped' : row.status }}</span>
+              <button type="button" class="batch-mini-btn danger" aria-label="Remove row" (click)="removeRow(row.rowId)">×</button>
+              @if (!row.skipped && row.issues.length > 0) {
+                <p class="batch-issues batch-issues-full" role="alert">{{ row.issues.join(' · ') }}</p>
+              }
+            </article>
+          }
+        </div>
+      }
+
+      @case ('members') {
+        <div class="batch-list">
+          @for (row of memberRows; track row.rowId; let i = $index) {
+            <article class="batch-row batch-row-grid" [class.is-skipped]="row.skipped">
+              <span class="batch-idx">{{ i + 1 }}</span>
+              <div class="batch-fields batch-fields-member">
+                <input type="text" class="batch-input" maxlength="30" placeholder="Membership #" [(ngModel)]="row.membershipNumber" (ngModelChange)="onMemberRowChange(row)" />
+                <input type="text" class="batch-input" maxlength="150" placeholder="Full name" [(ngModel)]="row.fullName" (ngModelChange)="onMemberRowChange(row)" />
+                <input type="email" class="batch-input" maxlength="150" placeholder="Email" [(ngModel)]="row.email" (ngModelChange)="onMemberRowChange(row)" />
+                <input type="text" class="batch-input" maxlength="20" placeholder="Phone" [(ngModel)]="row.phone" (ngModelChange)="onMemberRowChange(row)" />
+                <input type="date" class="batch-input" [(ngModel)]="row.joinDate" (ngModelChange)="onMemberRowChange(row)" />
+                <select class="batch-input" aria-label="Member status" [(ngModel)]="row.memberStatus" (ngModelChange)="onMemberRowChange(row)">
+                  @for (s of memberStatusOptions; track s) {
+                    <option [value]="s">{{ s }}</option>
+                  }
+                </select>
+              </div>
+              <span class="batch-pill" [attr.data-status]="row.skipped ? 'skipped' : row.status">{{ row.skipped ? 'Skipped' : row.status }}</span>
+              <button type="button" class="batch-mini-btn danger" aria-label="Remove row" (click)="removeRow(row.rowId)">×</button>
+              @if (!row.skipped && row.issues.length > 0) {
+                <p class="batch-issues batch-issues-full" role="alert">{{ row.issues.join(' · ') }}</p>
+              }
+            </article>
+          }
+        </div>
+      }
+
+      @case ('loans') {
+        <div class="batch-list">
+          @for (row of loanRows; track row.rowId; let i = $index) {
+            <article class="batch-row batch-row-grid" [class.is-skipped]="row.skipped">
+              <span class="batch-idx">{{ i + 1 }}</span>
+              <div class="batch-fields batch-fields-loan">
+                <input type="text" class="batch-input" maxlength="40" placeholder="Loan #" [(ngModel)]="row.loanNumber" (ngModelChange)="onLoanRowChange(row)" />
+                <select class="batch-input" aria-label="Available copy" [(ngModel)]="row.copyId" (ngModelChange)="onLoanRowChange(row)">
+                  @for (c of availableCopies; track c.copyId) {
+                    <option [ngValue]="c.copyId">{{ c.accessionNumber }} — {{ bookTitle(c.bookId) }}</option>
+                  }
+                </select>
+                <select class="batch-input" aria-label="Active member" [(ngModel)]="row.memberId" (ngModelChange)="onLoanRowChange(row)">
+                  @for (m of activeMembers; track m.memberId) {
+                    <option [ngValue]="m.memberId">{{ m.fullName }} ({{ m.membershipNumber }})</option>
+                  }
+                </select>
+                <input type="date" class="batch-input" [(ngModel)]="row.issueDate" (ngModelChange)="onLoanRowChange(row)" />
+                <input type="date" class="batch-input" [(ngModel)]="row.dueDate" (ngModelChange)="onLoanRowChange(row)" />
+              </div>
+              <span class="batch-pill" [attr.data-status]="row.skipped ? 'skipped' : row.status">{{ row.skipped ? 'Skipped' : row.status }}</span>
+              <button type="button" class="batch-mini-btn danger" aria-label="Remove row" (click)="removeRow(row.rowId)">×</button>
+              @if (!row.skipped && row.issues.length > 0) {
+                <p class="batch-issues batch-issues-full" role="alert">{{ row.issues.join(' · ') }}</p>
+              }
+            </article>
+          }
+        </div>
+      }
+
+      @case ('reservations') {
+        <div class="batch-list">
+          @for (row of reservationRows; track row.rowId; let i = $index) {
+            <article class="batch-row batch-row-grid" [class.is-skipped]="row.skipped">
+              <span class="batch-idx">{{ i + 1 }}</span>
+              <div class="batch-fields batch-fields-reservation">
+                <select class="batch-input" aria-label="Book" [(ngModel)]="row.bookId" (ngModelChange)="onReservationRowChange(row)">
+                  @for (b of dbBooks; track b.bookId) {
+                    <option [ngValue]="b.bookId">{{ b.title }}</option>
+                  }
+                </select>
+                <select class="batch-input" aria-label="Active member" [(ngModel)]="row.memberId" (ngModelChange)="onReservationRowChange(row)">
+                  @for (m of activeMembers; track m.memberId) {
+                    <option [ngValue]="m.memberId">{{ m.fullName }} ({{ m.membershipNumber }})</option>
+                  }
+                </select>
+                <input type="date" class="batch-input" [(ngModel)]="row.reservationDate" (ngModelChange)="onReservationRowChange(row)" />
+                <input type="date" class="batch-input" [(ngModel)]="row.expiryDate" (ngModelChange)="onReservationRowChange(row)" />
+                <select class="batch-input" aria-label="Reservation status" [(ngModel)]="row.reservationStatus" (ngModelChange)="onReservationRowChange(row)">
+                  @for (s of reservationStatusOptions; track s) {
+                    <option [value]="s">{{ s }}</option>
+                  }
+                </select>
+              </div>
+              <span class="batch-pill" [attr.data-status]="row.skipped ? 'skipped' : row.status">{{ row.skipped ? 'Skipped' : row.status }}</span>
+              <button type="button" class="batch-mini-btn danger" aria-label="Remove row" (click)="removeRow(row.rowId)">×</button>
+              @if (!row.skipped && row.issues.length > 0) {
+                <p class="batch-issues batch-issues-full" role="alert">{{ row.issues.join(' · ') }}</p>
+              }
+            </article>
+          }
+        </div>
+      }
+    }
+  </div>
+
+  @if (showConflictModal) {
+    <div class="form-overlay" (click)="($event.target === $event.currentTarget) && closeConflictModal()">
+      <section class="book-form batch-modal" role="dialog" aria-modal="true" aria-labelledby="conflict-modal-title">
+        <div class="form-heading">
+          <div>
+            <p>Pre-commit review · {{ activeTabMeta.label }}</p>
+            <h2 id="conflict-modal-title">
+              {{ flaggedCount > 0 ? 'Resolve ' + flaggedCount + ' flagged row' + (flaggedCount === 1 ? '' : 's') : 'All rows ready to save' }}
+            </h2>
+          </div>
+          <button type="button" class="close-button" aria-label="Close review modal" [disabled]="saving" (click)="closeConflictModal()">×</button>
+        </div>
+
+        <p class="dialog-copy">
+          Nothing has been saved yet. Fix, pick the right match, or skip each flagged row — Save unlocks once every active row is green.
+        </p>
+
+        @if (bannerError; as err) {
+          <p class="form-error" role="alert">{{ err }}</p>
+        }
+
+        <div class="batch-modal-list">
+          @if (activeTab === 'books') {
+            @for (row of flaggedBookRows; track row.rowId) {
+              <div class="batch-conflict-card">
+                <div class="batch-conflict-head">
+                  <strong>{{ row.query || row.title || 'Book row' }}</strong>
+                  <div class="batch-actions">
+                    <button type="button" class="batch-mini-btn" (click)="triggerBookLookup(row)">Retry fetch</button>
+                    <button type="button" class="batch-mini-btn" (click)="toggleSkip(row)">Skip row</button>
+                  </div>
+                </div>
+                <p class="batch-issues">{{ row.issues.join(' · ') }}</p>
+
+                @if (row.candidates.length > 0) {
+                  <div class="batch-candidates">
+                    @for (c of row.candidates; track $index) {
+                      <label class="batch-candidate" [class.selected]="row.selectedCandidateIdx === $index">
+                        <input type="radio" [name]="'cand-' + row.rowId" [checked]="row.selectedCandidateIdx === $index" (change)="selectCandidate(row, $index)" />
+                        <span>
+                          <strong>{{ c.title }}</strong> — {{ c.authorName || 'Unknown author' }} ({{ c.publicationYear ?? 'n/a' }}, {{ c.publisher || 'n/a' }}, ISBN: {{ c.isbn || 'missing' }})
+                          <em>[{{ c.source === 'openlibrary' ? 'Open Library' : 'Google Books' }}]</em>
+                        </span>
+                      </label>
+                    }
+                  </div>
+                }
+
+                <div class="form-row">
+                  <label>Title<input type="text" maxlength="255" [(ngModel)]="row.title" (ngModelChange)="onBookFieldChange(row)" /></label>
+                  <label>Author<input type="text" maxlength="200" [(ngModel)]="row.authorName" (ngModelChange)="onBookFieldChange(row)" /></label>
+                </div>
+                <div class="form-row">
+                  <label>ISBN<input type="text" maxlength="20" [(ngModel)]="row.isbn" (ngModelChange)="onBookFieldChange(row)" /></label>
+                  <label>Publisher<input type="text" maxlength="150" [(ngModel)]="row.publisher" (ngModelChange)="onBookFieldChange(row)" /></label>
+                </div>
+                <div class="form-row">
+                  <label>
+                    Category
+                    <select [(ngModel)]="row.category" (ngModelChange)="onBookFieldChange(row)">
+                      <option value="">Select category</option>
+                      @for (cat of categories; track cat) {
+                        <option [value]="cat">{{ cat }}</option>
+                      }
+                    </select>
+                  </label>
+                  <label>Publication year<input type="number" min="1000" max="2100" [(ngModel)]="row.publicationYear" (ngModelChange)="onBookFieldChange(row)" /></label>
+                </div>
+              </div>
+            }
+          } @else if (activeTab === 'copies') {
+            @for (row of flaggedCopyRows; track row.rowId) {
+              <div class="batch-conflict-card">
+                <div class="batch-conflict-head">
+                  <strong>{{ row.accessionNumber || 'Copy row' }}</strong>
+                  <button type="button" class="batch-mini-btn" (click)="toggleSkip(row)">Skip row</button>
+                </div>
+                <p class="batch-issues">{{ row.issues.join(' · ') }}</p>
+                <div class="form-row">
+                  <label>Book<select [(ngModel)]="row.bookId" (ngModelChange)="onCopyRowChange(row)">@for (b of dbBooks; track b.bookId) { <option [ngValue]="b.bookId">{{ b.title }}</option> }</select></label>
+                  <label>Accession #<input type="text" maxlength="40" [(ngModel)]="row.accessionNumber" (ngModelChange)="onCopyRowChange(row)" /></label>
+                </div>
+                <div class="form-row">
+                  <label>Shelf<input type="text" maxlength="50" [(ngModel)]="row.shelfLocation" (ngModelChange)="onCopyRowChange(row)" /></label>
+                  <label>Status<select [(ngModel)]="row.copyStatus" (ngModelChange)="onCopyRowChange(row)">@for (s of copyStatusOptions; track s) { <option [value]="s">{{ s }}</option> }</select></label>
+                </div>
+              </div>
+            }
+          } @else if (activeTab === 'members') {
+            @for (row of flaggedMemberRows; track row.rowId) {
+              <div class="batch-conflict-card">
+                <div class="batch-conflict-head">
+                  <strong>{{ row.fullName || row.membershipNumber || 'Member row' }}</strong>
+                  <button type="button" class="batch-mini-btn" (click)="toggleSkip(row)">Skip row</button>
+                </div>
+                <p class="batch-issues">{{ row.issues.join(' · ') }}</p>
+                <div class="form-row">
+                  <label>Membership #<input type="text" maxlength="30" [(ngModel)]="row.membershipNumber" (ngModelChange)="onMemberRowChange(row)" /></label>
+                  <label>Full name<input type="text" maxlength="150" [(ngModel)]="row.fullName" (ngModelChange)="onMemberRowChange(row)" /></label>
+                </div>
+                <div class="form-row">
+                  <label>Email<input type="email" maxlength="150" [(ngModel)]="row.email" (ngModelChange)="onMemberRowChange(row)" /></label>
+                  <label>Phone<input type="text" maxlength="20" [(ngModel)]="row.phone" (ngModelChange)="onMemberRowChange(row)" /></label>
+                </div>
+              </div>
+            }
+          } @else if (activeTab === 'loans') {
+            @for (row of flaggedLoanRows; track row.rowId) {
+              <div class="batch-conflict-card">
+                <div class="batch-conflict-head">
+                  <strong>{{ row.loanNumber || 'Loan row' }}</strong>
+                  <button type="button" class="batch-mini-btn" (click)="toggleSkip(row)">Skip row</button>
+                </div>
+                <p class="batch-issues">{{ row.issues.join(' · ') }}</p>
+                <div class="form-row">
+                  <label>Loan #<input type="text" maxlength="40" [(ngModel)]="row.loanNumber" (ngModelChange)="onLoanRowChange(row)" /></label>
+                  <label>Copy<select [(ngModel)]="row.copyId" (ngModelChange)="onLoanRowChange(row)">@for (c of availableCopies; track c.copyId) { <option [ngValue]="c.copyId">{{ c.accessionNumber }} — {{ bookTitle(c.bookId) }}</option> }</select></label>
+                </div>
+                <div class="form-row">
+                  <label>Issue date<input type="date" [(ngModel)]="row.issueDate" (ngModelChange)="onLoanRowChange(row)" /></label>
+                  <label>Due date<input type="date" [(ngModel)]="row.dueDate" (ngModelChange)="onLoanRowChange(row)" /></label>
+                </div>
+              </div>
+            }
+          } @else {
+            @for (row of flaggedReservationRows; track row.rowId) {
+              <div class="batch-conflict-card">
+                <div class="batch-conflict-head">
+                  <strong>{{ bookTitle(row.bookId) }}</strong>
+                  <button type="button" class="batch-mini-btn" (click)="toggleSkip(row)">Skip row</button>
+                </div>
+                <p class="batch-issues">{{ row.issues.join(' · ') }}</p>
+                <div class="form-row">
+                  <label>Book<select [(ngModel)]="row.bookId" (ngModelChange)="onReservationRowChange(row)">@for (b of dbBooks; track b.bookId) { <option [ngValue]="b.bookId">{{ b.title }}</option> }</select></label>
+                  <label>Member<select [(ngModel)]="row.memberId" (ngModelChange)="onReservationRowChange(row)">@for (m of activeMembers; track m.memberId) { <option [ngValue]="m.memberId">{{ m.fullName }}</option> }</select></label>
+                </div>
+                <div class="form-row">
+                  <label>Reserved date<input type="date" [(ngModel)]="row.reservationDate" (ngModelChange)="onReservationRowChange(row)" /></label>
+                  <label>Expiry date<input type="date" [(ngModel)]="row.expiryDate" (ngModelChange)="onReservationRowChange(row)" /></label>
+                </div>
+              </div>
+            }
+          }
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="cancel-button" [disabled]="saving" (click)="closeConflictModal()">Back to list</button>
+          <button type="button" class="save-button" [disabled]="saving || !canCommit" (click)="commitReadyRows()">
+            {{ saving ? 'Saving…' : 'Save ' + readyCount + ' record' + (readyCount === 1 ? '' : 's') }}
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+</section>
