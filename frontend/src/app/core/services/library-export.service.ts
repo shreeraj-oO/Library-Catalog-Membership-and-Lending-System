@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, map } from 'rxjs';
 import { Book, BookCopy, Loan, Member, Reservation } from '../models/library.models';
+import { CANONICAL_CATEGORIES } from './book-lookup.service';
 import { ExportColumn, ExportEntity } from './csv-export.service';
 import { BookCopiesService } from './book-copies.service';
 import { BooksService } from './books.service';
@@ -128,11 +129,7 @@ export class LibraryExportService {
     const categories = [
       'All',
       ...new Set([
-        'Technology',
-        'Fiction',
-        'Science',
-        'History',
-        'Education',
+        ...CANONICAL_CATEGORIES,
         ...data.books.map((b) => b.category),
       ]),
     ];
